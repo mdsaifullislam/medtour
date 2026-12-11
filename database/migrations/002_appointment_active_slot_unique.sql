@@ -18,6 +18,40 @@
 -- only; the application additionally checks 60-minute overlap inside a
 -- transaction (actions/create_hospital_booking.php).
 
+-- PRE-FLIGHT (fails loudly, changes nothing): appointment_date must be
+-- DATETIME. The original schema dump (database/mt_db_original.sql) has
+-- it as DATE; if production still does, inserted times truncate to
+-- midnight -- the 60-minute overlap check would compare against
+-- midnight and this unique key would allow only one active appointment
+-- per doctor per DAY. If this pre-flight fails, first run:
+--
+--   ALTER TABLE appointments MODIFY appointment_date DATETIME NOT NULL;
+--
+-- (existing rows get 00:00:00; review same-day appointments afterwards),
+-- then re-run this migration.
+
+DROP PROCEDURE IF EXISTS _mt_preflight_002;
+DELIMITER //
+CREATE PROCEDURE _mt_preflight_002()
+BEGIN
+  DECLARE v_type VARCHAR(64) DEFAULT NULL;
+  SELECT DATA_TYPE INTO v_type
+    FROM information_schema.columns
+   WHERE table_schema = DATABASE()
+     AND table_name = 'appointments'
+     AND column_name = 'appointment_date';
+  IF v_type IS NULL THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = '002 preflight: appointments.appointment_date not found; check you selected the right database.';
+  ELSEIF v_type NOT IN ('datetime', 'timestamp') THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = '002 preflight: appointment_date is not DATETIME. Run ALTER TABLE appointments MODIFY appointment_date DATETIME NOT NULL; then re-run 002.';
+  END IF;
+END//
+DELIMITER ;
+CALL _mt_preflight_002();
+DROP PROCEDURE IF EXISTS _mt_preflight_002;
+
 SET @col_exists_slot = (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'appointments' AND column_name = 'active_doctor_slot');
 SET @sql_slot = IF(@col_exists_slot = 0,
   'ALTER TABLE appointments ADD COLUMN active_doctor_slot VARCHAR(64) GENERATED ALWAYS AS (CASE WHEN status IN (''pending'', ''approved'') THEN CONCAT(doctor_id, ''|'', appointment_date) ELSE NULL END) STORED',

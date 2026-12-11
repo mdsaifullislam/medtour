@@ -59,8 +59,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     try {
-        $stmtUp = $pdo->prepare("UPDATE appointments SET status = ?, notes = ? WHERE id = ? AND doctor_id = ?");
-        $stmtUp->execute([$newStatus, $notes ?: null, $id, $doctorId]);
+        // Approving re-validates the slot under the same
+        // doctor-then-patient locks the create path takes, and the
+        // update is conditional on the status read above: if the
+        // patient cancelled (and possibly rebooked) in between, this
+        // stale approval matches zero rows instead of resurrecting a
+        // second active appointment over the new booking.
+        if (in_array($newStatus, ['pending', 'approved'], true) && $newStatus !== $currentStatus) {
+            $pdo->beginTransaction();
+            $lockDoc = $pdo->prepare("SELECT id FROM doctors WHERE id = ? FOR UPDATE");
+            $lockDoc->execute([$doctorId]);
+            $lockDoc->fetch();
+            $lockPat = $pdo->prepare("SELECT id FROM patients WHERE id = ? FOR UPDATE");
+            $lockPat->execute([(int)$appointment['patient_id']]);
+            $lockPat->fetch();
+
+            if (appointmentSlotConflict($pdo, $doctorId, (int)$appointment['patient_id'], (string)$appointment['appointment_date'], $id)) {
+                $pdo->rollBack();
+                setFlash('error', 'That time slot overlaps another active appointment. Cancel the conflicting appointment first.');
+                header('Location: ' . url('doctor/update_appointment.php?id=' . $id));
+                exit();
+            }
+        }
+
+        $stmtUp = $pdo->prepare("UPDATE appointments SET status = ?, notes = ? WHERE id = ? AND doctor_id = ? AND status = ?");
+        $stmtUp->bindValue(1, $newStatus);
+        $stmtUp->bindValue(2, $notes ?: null);
+        $stmtUp->bindValue(3, $id, PDO::PARAM_INT);
+        $stmtUp->bindValue(4, $doctorId, PDO::PARAM_INT);
+        $stmtUp->bindValue(5, $appointment['status']);
+        $updated = executeConditionalStatusUpdate($stmtUp, $pdo, 'appointments', $id, $currentStatus, $newStatus);
+
+        if (!$updated) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            setFlash('error', 'This appointment was changed by someone else in the meantime. Nothing was saved; please review its current status.');
+            header('Location: ' . url('doctor/appointments.php'));
+            exit();
+        }
+
+        if ($pdo->inTransaction()) {
+            $pdo->commit();
+        }
 
         $ref = $appointment['reference_no'] ?: "#{$id}";
         appLog('DOCTOR_APPOINTMENT_UPDATED', [
@@ -74,6 +115,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Location: ' . url('doctor/appointments.php'));
         exit();
     } catch (Exception $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        if ($e instanceof PDOException && $e->getCode() === '23000'
+            && str_contains((string)($e->errorInfo[2] ?? $e->getMessage()), 'uq_appointments_active_doctor_slot')) {
+            setFlash('error', 'That time slot is already booked by another active appointment. Nothing was saved.');
+            header('Location: ' . url('doctor/appointments.php'));
+            exit();
+        }
         appLog('DOCTOR_APPOINTMENT_UPDATE_ERROR', ['error' => $e->getMessage()]);
         setFlash('error', 'Database error updating appointment.');
         header('Location: ' . url('doctor/update_appointment.php?id=' . $id));

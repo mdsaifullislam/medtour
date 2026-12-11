@@ -94,8 +94,58 @@ if (!$allowed) {
 }
 
 try {
-    $stmtUp = $pdo->prepare("UPDATE `$table` SET status = ? WHERE id = ?");
-    $stmtUp->execute([$newStatus, $id]);
+    // Transitioning an appointment into an active status re-validates
+    // the slot under the same doctor-then-patient locks the create
+    // path takes, so approving one of two legacy overlapping pendings
+    // cannot double-book. Every path updates conditionally on the
+    // status this request validated against: a stale read (e.g. the
+    // patient cancelled and the slot was rebooked in between) matches
+    // zero rows instead of resurrecting the appointment.
+    $needsSlotCheck = $type === 'hospital'
+        && in_array($newStatus, ['pending', 'approved'], true)
+        && $newStatus !== $currentStatus;
+
+    if ($needsSlotCheck) {
+        $pdo->beginTransaction();
+        $lockDoc = $pdo->prepare("SELECT id FROM doctors WHERE id = ? FOR UPDATE");
+        $lockDoc->execute([(int)$booking['doctor_id']]);
+        $lockDoc->fetch();
+        $lockPat = $pdo->prepare("SELECT id FROM patients WHERE id = ? FOR UPDATE");
+        $lockPat->execute([(int)$booking['patient_id']]);
+        $lockPat->fetch();
+
+        if (appointmentSlotConflict($pdo, (int)$booking['doctor_id'], (int)$booking['patient_id'], (string)$booking['appointment_date'], $id)) {
+            $pdo->rollBack();
+            setFlash('error', 'That time slot overlaps another active appointment. Cancel the conflicting appointment first.');
+            header('Location: ' . url($role === ROLE_DOCTOR ? 'doctor/appointments.php' : "admin/{$type}_bookings.php"));
+            exit();
+        }
+    }
+
+    $stmtUp = $pdo->prepare("UPDATE `$table` SET status = ? WHERE id = ? AND status = ?");
+    $stmtUp->bindValue(1, $newStatus);
+    $stmtUp->bindValue(2, $id, PDO::PARAM_INT);
+    $stmtUp->bindValue(3, $booking['status']);
+    $updated = executeConditionalStatusUpdate($stmtUp, $pdo, $table, $id, $currentStatus, $newStatus);
+
+    if (!$updated) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        setFlash('error', 'This record was changed by someone else in the meantime. Please review its current status and try again.');
+        if ($role === ROLE_ADMIN) {
+            header('Location: ' . url("admin/{$type}_bookings.php"));
+        } elseif ($role === ROLE_DOCTOR) {
+            header('Location: ' . url('doctor/appointments.php'));
+        } else {
+            header('Location: ' . url('patient/bookings.php'));
+        }
+        exit();
+    }
+
+    if ($pdo->inTransaction()) {
+        $pdo->commit();
+    }
 
     $ref = $booking['reference_no'] ?? "#{$id}";
 
@@ -127,6 +177,17 @@ try {
     }
     exit();
 } catch (Exception $e) {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    // With migration 002 applied, losing an exact-slot race surfaces as
+    // the active-slot unique key; report that as a slot conflict, not
+    // a generic database error. Other 23000s stay generic + logged.
+    if ($e instanceof PDOException && $e->getCode() === '23000'
+        && str_contains((string)($e->errorInfo[2] ?? $e->getMessage()), 'uq_appointments_active_doctor_slot')) {
+        setFlash('error', 'That time slot is already booked by another active appointment.');
+        redirectByRole($role);
+    }
     appLog('BOOKING_UPDATE_ERROR', ['error' => $e->getMessage()]);
     setFlash('error', 'Database error updating booking status.');
     redirectByRole($role);

@@ -99,28 +99,68 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     try {
+        // Approving an appointment re-validates the slot under the same
+        // doctor-then-patient locks the create path takes. All updates
+        // below are conditional on the status read at the top of this
+        // request, so a concurrent cancel/rebook cannot be overwritten
+        // by this stale form.
+        if ($type === 'hospital' && in_array($newStatus, ['pending', 'approved'], true) && $newStatus !== $currentStatus) {
+            $pdo->beginTransaction();
+            $lockDoc = $pdo->prepare("SELECT id FROM doctors WHERE id = ? FOR UPDATE");
+            $lockDoc->execute([(int)$booking['doctor_id']]);
+            $lockDoc->fetch();
+            $lockPat = $pdo->prepare("SELECT id FROM patients WHERE id = ? FOR UPDATE");
+            $lockPat->execute([(int)$booking['patient_id']]);
+            $lockPat->fetch();
+
+            if (appointmentSlotConflict($pdo, (int)$booking['doctor_id'], (int)$booking['patient_id'], (string)$booking['appointment_date'], $id)) {
+                $pdo->rollBack();
+                setFlash('error', 'That time slot overlaps another active appointment. Cancel the conflicting appointment first.');
+                header('Location: ' . url("admin/update_booking.php?type={$type}&id={$id}"));
+                exit();
+            }
+        }
+
         if ($type === 'hospital') {
             $notes = trim($_POST['notes'] ?? '');
-            $stmtUp = $pdo->prepare("UPDATE appointments SET status = ?, notes = ? WHERE id = ?");
-            $stmtUp->execute([$newStatus, $notes ?: null, $id]);
+            $stmtUp = $pdo->prepare("UPDATE appointments SET status = ?, notes = ? WHERE id = ? AND status = ?");
+            $params = [$newStatus, $notes ?: null, $id, $booking['status']];
         } elseif ($type === 'hotel') {
             $hotelName = trim($_POST['hotel_name'] ?? $booking['hotel_name']);
             $roomType  = trim($_POST['room_type'] ?? $booking['room_type']);
             $numGuests = (int)$_POST['num_guests'];
-            $stmtUp = $pdo->prepare("UPDATE hotel_bookings SET status = ?, hotel_name = ?, room_type = ?, num_guests = ? WHERE id = ?");
-            $stmtUp->execute([$newStatus, $hotelName, $roomType, $numGuests, $id]);
+            $stmtUp = $pdo->prepare("UPDATE hotel_bookings SET status = ?, hotel_name = ?, room_type = ?, num_guests = ? WHERE id = ? AND status = ?");
+            $params = [$newStatus, $hotelName, $roomType, $numGuests, $id, $booking['status']];
         } elseif ($type === 'transport') {
             $transType = trim($_POST['transport_type'] ?? $booking['transport_type']);
             $pickup    = trim($_POST['pickup_location'] ?? $booking['pickup_location']);
             $dest      = trim($_POST['destination'] ?? $booking['destination']);
-            $stmtUp = $pdo->prepare("UPDATE transport_bookings SET status = ?, transport_type = ?, pickup_location = ?, destination = ? WHERE id = ?");
-            $stmtUp->execute([$newStatus, $transType, $pickup, $dest, $id]);
-        } elseif ($type === 'visa') {
+            $stmtUp = $pdo->prepare("UPDATE transport_bookings SET status = ?, transport_type = ?, pickup_location = ?, destination = ? WHERE id = ? AND status = ?");
+            $params = [$newStatus, $transType, $pickup, $dest, $id, $booking['status']];
+        } else { // visa
             $visaType = trim($_POST['visa_type'] ?? $booking['visa_type']);
             $country  = trim($_POST['country'] ?? $booking['country']);
             $passport = trim($_POST['passport_number'] ?? $booking['passport_number']);
-            $stmtUp = $pdo->prepare("UPDATE visa_bookings SET status = ?, visa_type = ?, country = ?, passport_number = ? WHERE id = ?");
-            $stmtUp->execute([$newStatus, $visaType, $country, strtoupper($passport), $id]);
+            $stmtUp = $pdo->prepare("UPDATE visa_bookings SET status = ?, visa_type = ?, country = ?, passport_number = ? WHERE id = ? AND status = ?");
+            $params = [$newStatus, $visaType, $country, strtoupper($passport), $id, $booking['status']];
+        }
+
+        foreach ($params as $i => $value) {
+            $stmtUp->bindValue($i + 1, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        $updated = executeConditionalStatusUpdate($stmtUp, $pdo, $table, $id, $currentStatus, $newStatus);
+
+        if (!$updated) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            setFlash('error', 'This record was changed by someone else in the meantime. Nothing was saved; please review its current status.');
+            header('Location: ' . url("admin/update_booking.php?type={$type}&id={$id}"));
+            exit();
+        }
+
+        if ($pdo->inTransaction()) {
+            $pdo->commit();
         }
 
         adminLog($user['id'], "Updated {$type} record {$refNo}: Status changed from '{$currentStatus}' to '{$newStatus}'");
@@ -128,6 +168,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Location: ' . url("admin/{$type}_bookings.php"));
         exit();
     } catch (Exception $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        if ($e instanceof PDOException && $e->getCode() === '23000'
+            && str_contains((string)($e->errorInfo[2] ?? $e->getMessage()), 'uq_appointments_active_doctor_slot')) {
+            setFlash('error', 'That time slot is already booked by another active appointment. Nothing was saved.');
+            header('Location: ' . url("admin/update_booking.php?type={$type}&id={$id}"));
+            exit();
+        }
         appLog('ADMIN_UPDATE_BOOKING_ERROR', ['error' => $e->getMessage()]);
         setFlash('error', 'Database error updating record.');
         header('Location: ' . url("admin/update_booking.php?type={$type}&id={$id}"));
@@ -190,7 +239,15 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="form-group">
                 <label for="status" class="form-label">Booking Status <span class="required">*</span></label>
                 <select id="status" name="status" class="form-select" required>
-                    <?php foreach (allowedBookingStatuses($type) as $statusOption): ?>
+                    <?php
+                    // Only offer statuses reachable from the current one
+                    // (plus staying put), intersected with this type's
+                    // enum, so admins cannot pick a dead option.
+                    $statusOptions = array_values(array_intersect(
+                        array_merge([$currentStatus], allowedStatusTransitions(ROLE_ADMIN, $currentStatus)),
+                        allowedBookingStatuses($type)
+                    ));
+                    foreach ($statusOptions as $statusOption): ?>
                         <option value="<?php echo e($statusOption); ?>" <?php echo $currentStatus === $statusOption ? 'selected' : ''; ?>><?php echo e(ucfirst($statusOption)); ?></option>
                     <?php endforeach; ?>
                 </select>

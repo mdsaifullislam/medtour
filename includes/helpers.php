@@ -185,24 +185,36 @@ function isStatusTransitionAllowed(string $role, string $currentStatus, string $
         return true;
     }
 
+    return in_array($target, allowedStatusTransitions($role, $current), true);
+}
+
+/**
+ * Statuses reachable from $currentStatus for a role (excluding staying
+ * in the same status, which is always allowed). Single source of truth
+ * for both validation and the status dropdowns, so the UI never offers
+ * a transition the server will reject.
+ *
+ * @return string[]
+ */
+function allowedStatusTransitions(string $role, string $currentStatus): array
+{
+    $current = strtolower($currentStatus);
+
     if ($role === ROLE_PATIENT) {
         // Patients can only transition pending to cancelled
-        return ($current === 'pending' && $target === 'cancelled');
+        return $current === 'pending' ? ['cancelled'] : [];
     }
 
     if ($role === ROLE_DOCTOR) {
         // Doctors can approve pending, complete approved, or cancel pending
-        if ($current === 'pending') {
-            return in_array($target, ['approved', 'cancelled'], true);
-        }
-        if ($current === 'approved') {
-            return ($target === 'completed');
-        }
-        return false;
+        return match ($current) {
+            'pending'  => ['approved', 'cancelled'],
+            'approved' => ['completed'],
+            default    => [],
+        };
     }
 
     if ($role === ROLE_ADMIN) {
-        // Admin can perform valid lifecycle transitions
         $allowed = [
             'pending'   => ['approved', 'confirmed', 'rejected', 'cancelled'],
             'approved'  => ['completed', 'cancelled'],
@@ -211,10 +223,68 @@ function isStatusTransitionAllowed(string $role, string $currentStatus, string $
             'completed' => [],
             'cancelled' => [],
         ];
-        return in_array($target, $allowed[$current] ?? [], true);
+        return $allowed[$current] ?? [];
     }
 
-    return false;
+    return [];
+}
+
+/**
+ * Executes an UPDATE whose WHERE clause already pins the expected
+ * current status (WHERE id = ? AND status = ?), so a request that read
+ * the row before a concurrent status change cannot resurrect or
+ * overwrite it. Returns false when the row's status no longer matches
+ * what the caller validated against (stale read).
+ *
+ * MySQL reports *changed* rows, so a same-status update that changes
+ * nothing reports 0 even though it matched; that case is confirmed by
+ * re-reading the status instead of being treated as a conflict.
+ * $table must be a hard-coded internal name, never user input.
+ */
+function executeConditionalStatusUpdate(PDOStatement $stmt, PDO $pdo, string $table, int $id, string $expectedStatus, string $newStatus): bool
+{
+    $stmt->execute();
+    if ($stmt->rowCount() > 0) {
+        return true;
+    }
+    if (strtolower($expectedStatus) !== strtolower($newStatus)) {
+        return false;
+    }
+    $check = $pdo->prepare("SELECT status FROM `$table` WHERE id = ?");
+    $check->execute([$id]);
+    $row = $check->fetch();
+    return $row !== false && strtolower((string)$row['status']) === strtolower($expectedStatus);
+}
+
+/**
+ * True when another active (pending/approved) appointment overlaps the
+ * 60-minute slot starting at $appointmentDate ('Y-m-d H:i:s') for this
+ * doctor or patient. Call inside a transaction that has locked the
+ * doctor row (then the patient row) so the check and the following
+ * conditional update serialise against the create path, which takes
+ * the same locks in the same order.
+ */
+function appointmentSlotConflict(PDO $pdo, int $doctorId, int $patientId, string $appointmentDate, int $excludeAppointmentId): bool
+{
+    $start = new DateTimeImmutable($appointmentDate);
+    $stmt = $pdo->prepare("
+        SELECT id FROM appointments
+        WHERE status IN ('pending', 'approved')
+          AND id <> ?
+          AND (doctor_id = ? OR patient_id = ?)
+          AND appointment_date < ?
+          AND DATE_ADD(appointment_date, INTERVAL 60 MINUTE) > ?
+        LIMIT 1
+        FOR UPDATE
+    ");
+    $stmt->execute([
+        $excludeAppointmentId,
+        $doctorId,
+        $patientId,
+        $start->modify('+60 minutes')->format('Y-m-d H:i:s'),
+        $start->format('Y-m-d H:i:s'),
+    ]);
+    return $stmt->fetch() !== false;
 }
 
 
@@ -229,7 +299,9 @@ function maskPassport(?string $passport): string
     if ($value === '') {
         return '—';
     }
-    if (strlen($value) <= 4) {
+    // Reveal nothing for short values: last-3 of a 5-6 character
+    // passport would expose half or more of it.
+    if (strlen($value) <= 6) {
         return '****';
     }
     return '******' . substr($value, -3);

@@ -43,7 +43,11 @@ if (empty($appointmentDate)) {
 } elseif (!isDateNotInPast($appointmentDate)) {
     $errors['appointment_date'] = 'Appointment date cannot be in the past.';
 }
-if ($appointmentTime !== '' && !isValidTimeString($appointmentTime)) {
+if ($appointmentTime === '') {
+    // No silent 09:00 default: the patient must pick (the form
+    // pre-fills a visible time they can change).
+    $errors['appointment_time'] = 'Please choose an appointment time.';
+} elseif (!isValidTimeString($appointmentTime)) {
     $errors['appointment_time'] = 'Please provide a valid appointment time.';
 }
 if (strlen($notes) > 2000) {
@@ -54,12 +58,16 @@ $appointmentAt = null;
 if (!isset($errors['appointment_date']) && !isset($errors['appointment_time'])) {
     $appointmentAt = DateTimeImmutable::createFromFormat(
         '!Y-m-d H:i',
-        $appointmentDate . ' ' . ($appointmentTime !== '' ? $appointmentTime : '09:00')
+        $appointmentDate . ' ' . $appointmentTime
     );
     if ($appointmentAt === false) {
         $errors['appointment_date'] = 'Please provide a valid appointment date and time.';
     } elseif ($appointmentAt < new DateTimeImmutable('now')) {
         $errors['appointment_date'] = 'Appointment date and time cannot be in the past.';
+    } elseif ($appointmentAt > new DateTimeImmutable('+1 year')) {
+        // Booking horizon cap (assumption, confirm with owner): also
+        // keeps absurd years out of the DATETIME column.
+        $errors['appointment_date'] = 'Appointments can be booked at most one year ahead.';
     }
 }
 
@@ -117,7 +125,24 @@ try {
     // patient cannot race two overlapping bookings with different doctors.
     $stmtLockPatient = $pdo->prepare("SELECT id FROM patients WHERE id = ? FOR UPDATE");
     $stmtLockPatient->execute([$patientId]);
-    $stmtLockPatient->fetch();
+    if (!$stmtLockPatient->fetch()) {
+        $pdo->rollBack();
+        setFlash('error', 'Your patient profile could not be found. Please contact support.');
+        header('Location: ' . url('patient/hospital.php'));
+        exit();
+    }
+
+    // Re-verify the hospital inside the transaction too (it was only
+    // checked before the locks, so it could have been deleted since).
+    $stmtLockHospital = $pdo->prepare("SELECT id FROM hospitals WHERE id = ? FOR UPDATE");
+    $stmtLockHospital->execute([$hospitalId]);
+    if (!$stmtLockHospital->fetch()) {
+        $pdo->rollBack();
+        setFormFlash($_POST, ['hospital_id' => 'The selected hospital does not exist.']);
+        setFlash('error', 'Please resolve the appointment booking errors below.');
+        header('Location: ' . url('patient/hospital.php'));
+        exit();
+    }
 
     // Double-booking guard: no overlapping active (pending/approved)
     // appointment for this doctor, and none for this patient either.
@@ -166,7 +191,11 @@ try {
     }
     // Unique active-slot constraint (migration 002), if applied, turns a
     // lost race into SQLSTATE 23000 instead of a duplicate booking.
-    if ($e instanceof PDOException && $e->getCode() === '23000') {
+    // Only that key means "slot taken": other 23000s (FK failures,
+    // reference_no collisions) are real errors and fall through to the
+    // generic logged path instead of being misreported as a conflict.
+    if ($e instanceof PDOException && $e->getCode() === '23000'
+        && str_contains((string)($e->errorInfo[2] ?? $e->getMessage()), 'uq_appointments_active_doctor_slot')) {
         setFormFlash($_POST, ['appointment_date' => 'That time slot is already booked. Please choose another time.']);
         setFlash('error', 'That time slot is already booked. Please choose another time.');
         header('Location: ' . url('patient/hospital.php'));

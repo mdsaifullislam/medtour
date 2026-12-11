@@ -23,11 +23,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($targetUserId && in_array($action, ['activate', 'deactivate'], true)) {
         $newStatus = ($action === 'activate') ? 1 : 0;
-        $stmt = $pdo->prepare("UPDATE users SET status = ? WHERE id = ? AND role = 'patient'");
-        $stmt->execute([$newStatus, $targetUserId]);
+        // Conditional on the opposite current status, so a stale page
+        // cannot flip an account another admin already changed, and a
+        // no-op is reported instead of logged as a change.
+        $stmt = $pdo->prepare("UPDATE users SET status = ? WHERE id = ? AND role = 'patient' AND status = ?");
+        $stmt->execute([$newStatus, $targetUserId, 1 - $newStatus]);
 
-        adminLog($user['id'], "Patient User ID {$targetUserId} set to {$action}d");
-        setFlash('success', "Patient account successfully " . ($action === 'activate' ? 'activated' : 'deactivated') . ".");
+        if ($stmt->rowCount() > 0) {
+            adminLog($user['id'], "Patient User ID {$targetUserId} set to {$action}d");
+            setFlash('success', "Patient account successfully " . ($action === 'activate' ? 'activated' : 'deactivated') . ".");
+        } else {
+            setFlash('error', "Patient account was not changed (already " . ($action === 'activate' ? 'active' : 'inactive') . ", or not found).");
+        }
     }
     header('Location: ' . url('admin/patients.php'));
     exit();
@@ -35,7 +42,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $stmt = $pdo->query("
     SELECT p.id as patient_id, u.id as user_id, u.name, u.email, u.status as user_status,
-           p.phone, p.country, p.passport_no, u.created_at,
+           p.phone, p.country,
+           CASE WHEN p.passport_no IS NULL OR p.passport_no = '' THEN '—'
+                WHEN LENGTH(p.passport_no) <= 6 THEN '****'
+                ELSE CONCAT('******', RIGHT(p.passport_no, 3)) END AS passport_masked,
+           u.created_at,
            (SELECT COUNT(*) FROM appointments WHERE patient_id = p.id) as apt_cnt,
            (SELECT COUNT(*) FROM hotel_bookings WHERE patient_id = p.id) as htl_cnt,
            (SELECT COUNT(*) FROM transport_bookings WHERE patient_id = p.id) as trn_cnt,
@@ -87,7 +98,7 @@ require_once __DIR__ . '/../includes/header.php';
                         <td><?php echo e($pat['email']); ?></td>
                         <td><?php echo e($pat['phone'] ?: '—'); ?></td>
                         <td><?php echo e($pat['country'] ?: '—'); ?></td>
-                        <td><code style="font-size: 0.8rem;"><?php echo e(maskPassport($pat['passport_no'] ?? null)); ?></code></td>
+                        <td><code style="font-size: 0.8rem;"><?php echo e($pat['passport_masked'] ?? '—'); ?></code></td>
                         <td><span class="badge badge-info"><?php echo $totalBookings; ?> Bookings</span></td>
                         <td>
                             <?php if ((int)$pat['user_status'] === 1): ?>
