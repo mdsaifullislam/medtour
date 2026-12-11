@@ -1,0 +1,27 @@
+# Environment / secrets (keep the example template tracked)
+.env
+.env.*
+!.env.example
+
+# Runtime logs (may contain user emails and login history)
+logs/*.log
+*.log
+
+# User uploads, if an uploads directory is added later
+uploads/*
+!uploads/.gitkeep
+
+# Local database dumps / backups.
+# The tracked schema in database/ (mt_db.sql, migrations/) stays tracked;
+# only ad-hoc dumps and backups are ignored.
+*.sql.bak
+*.sql.gz
+*.dump
+*-backup.sql
+*_backup.sql
+dumps/
+
+# OS / editor noise
+.DS_Store
+.idea/
+.vscode/
