@@ -142,7 +142,6 @@ require_once __DIR__ . '/../includes/header.php';
                         <option value="cancelled">❌ Cancel Appointment</option>
                     <?php elseif ($currentStatus === 'approved'): ?>
                         <option value="completed">🎉 Mark as Completed</option>
-                        <option value="cancelled">❌ Cancel Appointment</option>
                     <?php endif; ?>
                 </select>
                 <span class="form-hint">Doctors can approve pending consultations and mark conducted appointments as completed.</span>

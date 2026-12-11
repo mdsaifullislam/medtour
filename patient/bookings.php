@@ -131,7 +131,7 @@ if ($serviceFilter === 'all' || $serviceFilter === 'visa') {
             vb.reference_no,
             vb.status,
             vb.application_date AS item_date,
-            CONCAT(vb.visa_type, ' Visa for ', vb.country, ' (Passport: ', vb.passport_number, ')') AS details,
+            CONCAT(vb.visa_type, ' Visa for ', vb.country, ' (Passport: ', CASE WHEN vb.passport_number IS NULL OR vb.passport_number = '' THEN '—' WHEN LENGTH(vb.passport_number) <= 4 THEN '****' ELSE CONCAT('******', RIGHT(vb.passport_number, 3)) END, ')') AS details,
             vb.created_at
         FROM visa_bookings vb
         WHERE vb.patient_id = ?
@@ -142,8 +142,7 @@ if ($serviceFilter === 'all' || $serviceFilter === 'visa') {
         $params[] = $statusFilter;
     }
     if ($searchTerm) {
-        $sql .= " AND (vb.reference_no LIKE ? OR vb.visa_type LIKE ? OR vb.country LIKE ? OR vb.passport_number LIKE ?)";
-        $params[] = "%$searchTerm%";
+        $sql .= " AND (vb.reference_no LIKE ? OR vb.visa_type LIKE ? OR vb.country LIKE ?)";
         $params[] = "%$searchTerm%";
         $params[] = "%$searchTerm%";
         $params[] = "%$searchTerm%";

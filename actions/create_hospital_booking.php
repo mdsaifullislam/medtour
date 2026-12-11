@@ -38,8 +38,29 @@ if (!$doctorId) {
 }
 if (empty($appointmentDate)) {
     $errors['appointment_date'] = 'Appointment date is required.';
+} elseif (!isValidDateString($appointmentDate)) {
+    $errors['appointment_date'] = 'Please provide a valid appointment date.';
 } elseif (!isDateNotInPast($appointmentDate)) {
     $errors['appointment_date'] = 'Appointment date cannot be in the past.';
+}
+if ($appointmentTime !== '' && !isValidTimeString($appointmentTime)) {
+    $errors['appointment_time'] = 'Please provide a valid appointment time.';
+}
+if (strlen($notes) > 2000) {
+    $errors['notes'] = 'Notes must be 2000 characters or fewer.';
+}
+// Combined date+time must not be in the past (today at an earlier time).
+$appointmentAt = null;
+if (!isset($errors['appointment_date']) && !isset($errors['appointment_time'])) {
+    $appointmentAt = DateTimeImmutable::createFromFormat(
+        '!Y-m-d H:i',
+        $appointmentDate . ' ' . ($appointmentTime !== '' ? $appointmentTime : '09:00')
+    );
+    if ($appointmentAt === false) {
+        $errors['appointment_date'] = 'Please provide a valid appointment date and time.';
+    } elseif ($appointmentAt < new DateTimeImmutable('now')) {
+        $errors['appointment_date'] = 'Appointment date and time cannot be in the past.';
+    }
 }
 
 $pdo = getDbConnection();
@@ -55,11 +76,11 @@ if ($hospitalId) {
 
 // Verify doctor exists and optionally verify hospital relationship
 if ($doctorId) {
-    $stmtD = $pdo->prepare("SELECT id, hospital_id FROM doctors WHERE id = ?");
+    $stmtD = $pdo->prepare("SELECT d.id, d.hospital_id FROM doctors d JOIN users u ON u.id = d.user_id WHERE d.id = ? AND u.role = 'doctor' AND u.status = 1");
     $stmtD->execute([$doctorId]);
     $doc = $stmtD->fetch();
     if (!$doc) {
-        $errors['doctor_id'] = 'The selected doctor does not exist.';
+        $errors['doctor_id'] = 'The selected doctor does not exist or is not currently bookable.';
     } elseif ($doc['hospital_id'] && $hospitalId && (int)$doc['hospital_id'] !== $hospitalId) {
         $errors['doctor_id'] = 'The selected doctor is affiliated with another hospital facility.';
     }
@@ -72,10 +93,54 @@ if (!empty($errors)) {
     exit();
 }
 
-// Combine date and time for DATETIME column
-$datetimeStr = $appointmentDate . ' ' . ($appointmentTime ? $appointmentTime . ':00' : '09:00:00');
+// Combine date and time for DATETIME column (already strictly validated).
+$datetimeStr = $appointmentAt->format('Y-m-d H:i:s');
+$slotEndStr  = $appointmentAt->modify('+60 minutes')->format('Y-m-d H:i:s');
 
 try {
+    $pdo->beginTransaction();
+
+    // Lock the doctor row so concurrent bookings for the same doctor
+    // serialise here; re-check bookability under the lock.
+    $stmtLock = $pdo->prepare("SELECT d.id, d.hospital_id FROM doctors d JOIN users u ON u.id = d.user_id WHERE d.id = ? AND u.role = 'doctor' AND u.status = 1 FOR UPDATE");
+    $stmtLock->execute([$doctorId]);
+    $lockedDoc = $stmtLock->fetch();
+    if (!$lockedDoc || ($lockedDoc['hospital_id'] && (int)$lockedDoc['hospital_id'] !== $hospitalId)) {
+        $pdo->rollBack();
+        setFormFlash($_POST, ['doctor_id' => 'The selected doctor is not currently bookable at this hospital.']);
+        setFlash('error', 'Please resolve the appointment booking errors below.');
+        header('Location: ' . url('patient/hospital.php'));
+        exit();
+    }
+
+    // Lock the patient row too (same lock order in every request) so a
+    // patient cannot race two overlapping bookings with different doctors.
+    $stmtLockPatient = $pdo->prepare("SELECT id FROM patients WHERE id = ? FOR UPDATE");
+    $stmtLockPatient->execute([$patientId]);
+    $stmtLockPatient->fetch();
+
+    // Double-booking guard: no overlapping active (pending/approved)
+    // appointment for this doctor, and none for this patient either.
+    // Cancelled/completed appointments do not block. Slots are treated
+    // as 60 minutes because appointments have no duration column.
+    $stmtConflict = $pdo->prepare("
+        SELECT id FROM appointments
+        WHERE status IN ('pending', 'approved')
+          AND (doctor_id = ? OR patient_id = ?)
+          AND appointment_date < ?
+          AND DATE_ADD(appointment_date, INTERVAL 60 MINUTE) > ?
+        LIMIT 1
+        FOR UPDATE
+    ");
+    $stmtConflict->execute([$doctorId, $patientId, $slotEndStr, $datetimeStr]);
+    if ($stmtConflict->fetch()) {
+        $pdo->rollBack();
+        setFormFlash($_POST, ['appointment_date' => 'That time slot is already booked. Please choose another time.']);
+        setFlash('error', 'That time slot is already booked. Please choose another time.');
+        header('Location: ' . url('patient/hospital.php'));
+        exit();
+    }
+
     $stmt = $pdo->prepare("INSERT INTO appointments (patient_id, doctor_id, hospital_id, appointment_date, status, notes, created_at) VALUES (?, ?, ?, ?, 'pending', ?, NOW())");
     $stmt->execute([$patientId, $doctorId, $hospitalId, $datetimeStr, $notes ?: null]);
     $appointmentId = (int)$pdo->lastInsertId();
@@ -83,6 +148,8 @@ try {
     $refNo = generateReferenceNumber('APT', $appointmentId);
     $upStmt = $pdo->prepare("UPDATE appointments SET reference_no = ? WHERE id = ?");
     $upStmt->execute([$refNo, $appointmentId]);
+
+    $pdo->commit();
 
     appLog('BOOKING_HOSPITAL_CREATED', [
         'patient_id' => $patientId,
@@ -94,6 +161,17 @@ try {
     header('Location: ' . url('patient/bookings.php'));
     exit();
 } catch (Exception $e) {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    // Unique active-slot constraint (migration 002), if applied, turns a
+    // lost race into SQLSTATE 23000 instead of a duplicate booking.
+    if ($e instanceof PDOException && $e->getCode() === '23000') {
+        setFormFlash($_POST, ['appointment_date' => 'That time slot is already booked. Please choose another time.']);
+        setFlash('error', 'That time slot is already booked. Please choose another time.');
+        header('Location: ' . url('patient/hospital.php'));
+        exit();
+    }
     appLog('BOOKING_HOSPITAL_ERROR', ['error' => $e->getMessage()]);
     setFormFlash($_POST, ['general' => 'Database error while saving appointment.']);
     setFlash('error', 'Unable to book hospital appointment. Please try again.');

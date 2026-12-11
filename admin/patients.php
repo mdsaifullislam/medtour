@@ -48,7 +48,7 @@ $patients = $stmt->fetchAll();
 
 $pageTitle = 'Manage Patients';
 $heroTitle = 'Registered Patients Directory';
-$heroSubtitle = 'View international patient profiles, passports, contact information, and booking activity.';
+$heroSubtitle = 'View international patient profiles, masked passports, contact information, and booking activity.';
 $heroClass = 'hero-admin';
 
 require_once __DIR__ . '/../includes/header.php';
@@ -87,7 +87,7 @@ require_once __DIR__ . '/../includes/header.php';
                         <td><?php echo e($pat['email']); ?></td>
                         <td><?php echo e($pat['phone'] ?: '—'); ?></td>
                         <td><?php echo e($pat['country'] ?: '—'); ?></td>
-                        <td><code style="font-size: 0.8rem;"><?php echo e($pat['passport_no'] ?: '—'); ?></code></td>
+                        <td><code style="font-size: 0.8rem;"><?php echo e(maskPassport($pat['passport_no'] ?? null)); ?></code></td>
                         <td><span class="badge badge-info"><?php echo $totalBookings; ?> Bookings</span></td>
                         <td>
                             <?php if ((int)$pat['user_status'] === 1): ?>

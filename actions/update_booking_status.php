@@ -51,6 +51,11 @@ if (!$booking) {
 
 $currentStatus = strtolower($booking['status'] ?? 'pending');
 
+if (!in_array($newStatus, allowedBookingStatuses($type), true)) {
+    setFlash('error', 'Status ' . e(ucfirst($newStatus)) . ' is not valid for ' . e($type) . ' bookings.');
+    redirectByRole($user['role']);
+}
+
 // Authorization & Permission Checks
 $allowed = false;
 $role = $user['role'];
@@ -111,7 +116,7 @@ try {
 
     // Redirect to appropriate return URL
     $returnUrl = trim($_POST['return_url'] ?? '');
-    if (!empty($returnUrl) && str_starts_with($returnUrl, '/')) {
+    if (isSafeLocalReturnUrl($returnUrl)) {
         header('Location: ' . $returnUrl);
     } elseif ($role === ROLE_ADMIN) {
         header('Location: ' . url("admin/{$type}_bookings.php"));

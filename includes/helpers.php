@@ -216,3 +216,55 @@ function isStatusTransitionAllowed(string $role, string $currentStatus, string $
 
     return false;
 }
+
+
+/**
+ * Masks a passport number for list views: only the last 3 characters
+ * are shown, server-side, so the full value never reaches the page.
+ * Short/empty values reveal nothing.
+ */
+function maskPassport(?string $passport): string
+{
+    $value = trim((string)$passport);
+    if ($value === '') {
+        return '—';
+    }
+    if (strlen($value) <= 4) {
+        return '****';
+    }
+    return '******' . substr($value, -3);
+}
+
+/**
+ * Statuses valid for each booking type, matching the schema enums in
+ * database/mt_db.sql (appointments have no confirmed/rejected, hotel
+ * and transport have no approved/rejected, visa has no confirmed).
+ *
+ * @return string[]
+ */
+function allowedBookingStatuses(string $type): array
+{
+    return match ($type) {
+        'hospital'  => ['pending', 'approved', 'completed', 'cancelled'],
+        'hotel',
+        'transport' => ['pending', 'confirmed', 'completed', 'cancelled'],
+        'visa'      => ['pending', 'approved', 'rejected', 'completed', 'cancelled'],
+        default     => [],
+    };
+}
+
+/**
+ * True only for a same-site absolute path. Rejects protocol-relative
+ * //host, backslashes, schemes and control characters (open redirect).
+ */
+function isSafeLocalReturnUrl(string $url): bool
+{
+    if ($url === '' || $url[0] !== '/' || str_starts_with($url, '//')) {
+        return false;
+    }
+    if (str_contains($url, '\\') || preg_match('/[\x00-\x20\x7f]/', $url)) {
+        return false;
+    }
+    $parts = parse_url($url);
+    return $parts !== false && empty($parts['scheme']) && empty($parts['host']);
+}
