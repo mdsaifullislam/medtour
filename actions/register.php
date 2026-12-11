@@ -58,9 +58,18 @@ $pdo = getDbConnection();
 try {
     $pdo->beginTransaction();
 
-    // 1. Insert into users table
-    $stmt = $pdo->prepare("INSERT INTO users (name, email, password, role, status, created_at) VALUES (?, ?, ?, ?, 1, NOW())");
-    $stmt->execute([$name, $email, $hashedPassword, $role]);
+    // 1. Insert into users table.
+    // Doctor self-registration starts INACTIVE (status = 0) pending
+    // administrator approval: the account cannot sign in or be booked
+    // until an admin activates it in Admin -> Doctors (existing
+    // activate/deactivate control). Assumption: users.status 0 doubles
+    // as "pending approval" for doctors, so no schema change is needed;
+    // a dedicated approval state can replace this later.
+    $isDoctorSelfRegistration = ($role === ROLE_DOCTOR && !$isAdminCreation
+        && (currentUser()['role'] ?? null) !== ROLE_ADMIN);
+    $initialStatus = $isDoctorSelfRegistration ? 0 : 1;
+    $stmt = $pdo->prepare("INSERT INTO users (name, email, password, role, status, created_at) VALUES (?, ?, ?, ?, ?, NOW())");
+    $stmt->execute([$name, $email, $hashedPassword, $role, $initialStatus]);
     $userId = (int)$pdo->lastInsertId();
 
     // 2. Insert role-specific profile in the same transaction
@@ -87,7 +96,9 @@ try {
 
     $loginTarget = url('public/login.php');
 
-    setFlash('success', 'Registration successful! You may now sign in with your credentials.');
+    setFlash('success', $isDoctorSelfRegistration
+        ? 'Registration received! Your doctor account is pending administrator approval and will be activated after credential review.'
+        : 'Registration successful! You may now sign in with your credentials.');
     header('Location: ' . $loginTarget);
     exit();
 } catch (Exception $e) {

@@ -4,9 +4,8 @@
  * MedTour Services
  */
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+require_once __DIR__ . '/session.php';
+startSecureSession();
 
 /**
  * Generates and returns a CSRF token for the current session.

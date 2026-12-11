@@ -18,7 +18,7 @@ $hospitals = $pdo->query("SELECT id, name, location FROM hospitals ORDER BY name
 $doctors   = $pdo->query("
     SELECT d.id, u.name, d.specialization, d.consultation_fee, d.hospital_id, h.name as hospital_name
     FROM doctors d
-    JOIN users u ON d.user_id = u.id
+    JOIN users u ON d.user_id = u.id AND u.status = 1
     LEFT JOIN hospitals h ON d.hospital_id = h.id
     ORDER BY u.name ASC
 ")->fetchAll();

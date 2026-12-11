@@ -55,11 +55,15 @@ if ($hospitalId) {
 
 // Verify doctor exists and optionally verify hospital relationship
 if ($doctorId) {
-    $stmtD = $pdo->prepare("SELECT id, hospital_id FROM doctors WHERE id = ?");
+    $stmtD = $pdo->prepare("SELECT d.id, d.hospital_id, u.status AS user_status FROM doctors d JOIN users u ON d.user_id = u.id WHERE d.id = ?");
     $stmtD->execute([$doctorId]);
     $doc = $stmtD->fetch();
     if (!$doc) {
         $errors['doctor_id'] = 'The selected doctor does not exist.';
+    } elseif ((int)$doc['user_status'] !== 1) {
+        // Pending-approval or deactivated doctors are not bookable,
+        // even if their ID is submitted directly.
+        $errors['doctor_id'] = 'The selected doctor is not currently available for booking.';
     } elseif ($doc['hospital_id'] && $hospitalId && (int)$doc['hospital_id'] !== $hospitalId) {
         $errors['doctor_id'] = 'The selected doctor is affiliated with another hospital facility.';
     }
