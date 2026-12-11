@@ -41,9 +41,8 @@ if ($searchTerm) {
         $params[] = (int)$searchTerm;
         $params[] = (int)$searchTerm;
     } else {
-        $sql .= " AND (vb.reference_no LIKE ? OR u.name LIKE ? OR vb.country LIKE ? OR vb.passport_number LIKE ? OR vb.visa_type LIKE ?)";
+        $sql .= " AND (vb.reference_no LIKE ? OR u.name LIKE ? OR vb.country LIKE ? OR vb.visa_type LIKE ?)";
         $like = "%$searchTerm%";
-        $params[] = $like;
         $params[] = $like;
         $params[] = $like;
         $params[] = $like;
@@ -83,7 +82,7 @@ require_once __DIR__ . '/../includes/header.php';
     <form method="GET" action="<?php echo url('admin/visa_bookings.php'); ?>" class="toolbar" style="margin-bottom: 0;">
         <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center;">
             <div>
-                <input type="text" name="q" placeholder="Search patient, passport, country, ref..."
+                <input type="text" name="q" placeholder="Search patient, country, ref..."
                     value="<?php echo e($searchTerm); ?>" class="form-control" style="width: 260px; padding: 0.5rem 0.75rem;">
             </div>
 
@@ -156,7 +155,7 @@ require_once __DIR__ . '/../includes/header.php';
                             </td>
                             <td><?php echo e($b['visa_type']); ?> Visa</td>
                             <td><strong><?php echo e($b['country']); ?></strong></td>
-                            <td><code><?php echo e($b['passport_number']); ?></code></td>
+                            <td><code><?php echo e(maskPassport($b['passport_number'] ?? null)); ?></code></td>
                             <td><?php echo formatDate($b['application_date']); ?></td>
                             <td><?php echo renderStatusBadge($b['status']); ?></td>
                             <td>

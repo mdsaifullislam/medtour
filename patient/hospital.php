@@ -20,6 +20,7 @@ $doctors   = $pdo->query("
     FROM doctors d
     JOIN users u ON d.user_id = u.id
     LEFT JOIN hospitals h ON d.hospital_id = h.id
+    WHERE u.role = 'doctor' AND u.status = 1
     ORDER BY u.name ASC
 ")->fetchAll();
 

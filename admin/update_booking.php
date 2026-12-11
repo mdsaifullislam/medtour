@@ -61,9 +61,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $newStatus = strtolower(trim($_POST['status'] ?? $currentStatus));
     $errors = [];
 
-    // Check status transition
-    if (!isStatusTransitionAllowed(ROLE_ADMIN, $currentStatus, $newStatus)) {
-        $errors['status'] = 'Invalid status transition from ' . ucfirst($currentStatus) . ' to ' . ucfirst($newStatus) . '.';
+    // Status must exist in this booking type's schema enum, and the
+    // transition must be allowed. Previously $errors was computed but
+    // never checked, so invalid transitions were saved anyway.
+    if (!in_array($newStatus, allowedBookingStatuses($type), true)) {
+        $errors['status'] = 'Status ' . e(ucfirst($newStatus)) . ' is not valid for ' . $type . ' bookings.';
+    } elseif (!isStatusTransitionAllowed(ROLE_ADMIN, $currentStatus, $newStatus)) {
+        $errors['status'] = 'Invalid status transition from ' . e(ucfirst($currentStatus)) . ' to ' . e(ucfirst($newStatus)) . '.';
+    }
+
+    // Per-type required-field validation.
+    if ($type === 'hotel') {
+        if (trim($_POST['hotel_name'] ?? '') === '' || trim($_POST['room_type'] ?? '') === '') {
+            $errors['hotel'] = 'Hotel name and room type are required.';
+        }
+        $guests = filter_var($_POST['num_guests'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 20]]);
+        if ($guests === false) {
+            $errors['num_guests'] = 'Number of guests must be between 1 and 20.';
+        }
+    } elseif ($type === 'transport') {
+        if (trim($_POST['transport_type'] ?? '') === '' || trim($_POST['pickup_location'] ?? '') === '' || trim($_POST['destination'] ?? '') === '') {
+            $errors['transport'] = 'Vehicle type, pickup location and destination are required.';
+        }
+    } elseif ($type === 'visa') {
+        if (trim($_POST['visa_type'] ?? '') === '' || trim($_POST['country'] ?? '') === '') {
+            $errors['visa'] = 'Visa type and destination country are required.';
+        }
+        if (!isValidPassport(trim($_POST['passport_number'] ?? ''))) {
+            $errors['passport_number'] = 'Passport number must be 5 to 20 alphanumeric characters.';
+        }
+    }
+
+    if (!empty($errors)) {
+        setFlash('error', implode(' ', $errors));
+        header('Location: ' . url("admin/update_booking.php?type={$type}&id={$id}"));
+        exit();
     }
 
     try {
@@ -74,7 +106,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($type === 'hotel') {
             $hotelName = trim($_POST['hotel_name'] ?? $booking['hotel_name']);
             $roomType  = trim($_POST['room_type'] ?? $booking['room_type']);
-            $numGuests = max(1, (int)($_POST['num_guests'] ?? $booking['num_guests']));
+            $numGuests = (int)$_POST['num_guests'];
             $stmtUp = $pdo->prepare("UPDATE hotel_bookings SET status = ?, hotel_name = ?, room_type = ?, num_guests = ? WHERE id = ?");
             $stmtUp->execute([$newStatus, $hotelName, $roomType, $numGuests, $id]);
         } elseif ($type === 'transport') {
@@ -101,6 +133,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Location: ' . url("admin/update_booking.php?type={$type}&id={$id}"));
         exit();
     }
+}
+
+if ($type === 'visa') {
+    // This detail/edit view is the one place the full passport number is
+    // shown to an admin (lists are masked); record that it was viewed.
+    adminLog((int)$user['id'], "Viewed visa record {$refNo} detail (full passport displayed)");
 }
 
 $pageTitle = 'Update ' . ucfirst($type) . ' Record #' . $id;
@@ -152,12 +190,9 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="form-group">
                 <label for="status" class="form-label">Booking Status <span class="required">*</span></label>
                 <select id="status" name="status" class="form-select" required>
-                    <option value="pending" <?php echo $currentStatus === 'pending' ? 'selected' : ''; ?>>Pending</option>
-                    <option value="approved" <?php echo $currentStatus === 'approved' ? 'selected' : ''; ?>>Approved</option>
-                    <option value="confirmed" <?php echo $currentStatus === 'confirmed' ? 'selected' : ''; ?>>Confirmed</option>
-                    <option value="completed" <?php echo $currentStatus === 'completed' ? 'selected' : ''; ?>>Completed</option>
-                    <option value="rejected" <?php echo $currentStatus === 'rejected' ? 'selected' : ''; ?>>Rejected</option>
-                    <option value="cancelled" <?php echo $currentStatus === 'cancelled' ? 'selected' : ''; ?>>Cancelled</option>
+                    <?php foreach (allowedBookingStatuses($type) as $statusOption): ?>
+                        <option value="<?php echo e($statusOption); ?>" <?php echo $currentStatus === $statusOption ? 'selected' : ''; ?>><?php echo e(ucfirst($statusOption)); ?></option>
+                    <?php endforeach; ?>
                 </select>
             </div>
 

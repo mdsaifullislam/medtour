@@ -62,8 +62,16 @@ function requireCsrfToken(): void
         http_response_code(403);
         require_once __DIR__ . '/flash.php';
         setFlash('error', 'Invalid or expired session security token. Please try again.');
-        $referer = $_SERVER['HTTP_REFERER'] ?? '../public/index.php';
-        header("Location: " . $referer);
+        // Only bounce back to a same-host referer; a raw Referer header
+        // is attacker-controlled and would be an open redirect.
+        $referer = $_SERVER['HTTP_REFERER'] ?? '';
+        $refererHost = parse_url($referer, PHP_URL_HOST);
+        $ownHost = $_SERVER['HTTP_HOST'] ?? '';
+        if ($referer !== '' && $refererHost !== null && $ownHost !== '' && strcasecmp($refererHost, explode(':', $ownHost)[0]) === 0) {
+            header("Location: " . $referer);
+        } else {
+            header("Location: ../public/index.php");
+        }
         exit();
     }
 }
