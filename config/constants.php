@@ -18,14 +18,21 @@ define('APP_TAGLINE', 'World-Class Healthcare Abroad');
 // error instead of silently connecting as a default account.
 require_once __DIR__ . '/env.php';
 
-define('APP_ENV', strtolower(medtour_env('APP_ENV') ?? 'production'));
+define('APP_ENV', strtolower(trim(medtour_env('APP_ENV') ?? 'production')));
 define('APP_IS_PRODUCTION', !in_array(APP_ENV, ['local', 'development', 'testing'], true));
 
-define('DB_HOST', medtour_env('DB_HOST') ?? 'localhost');
-define('DB_NAME', medtour_env('DB_NAME') ?? 'mt_db');
-define('DB_CHARSET', medtour_env('DB_CHARSET') ?? 'utf8mb4');
+// Non-secret settings fall back to local-development defaults when unset
+// or explicitly blank (e.g. a half-filled .env copied from the template).
+$dbHost = medtour_env('DB_HOST');
+define('DB_HOST', $dbHost !== null && $dbHost !== '' ? $dbHost : 'localhost');
+$dbName = medtour_env('DB_NAME');
+define('DB_NAME', $dbName !== null && $dbName !== '' ? $dbName : 'mt_db');
+$dbCharset = medtour_env('DB_CHARSET');
+define('DB_CHARSET', $dbCharset !== null && $dbCharset !== '' ? $dbCharset : 'utf8mb4');
+unset($dbHost, $dbName, $dbCharset);
 
-$dbPort = medtour_env('DB_PORT') ?? '3306';
+$dbPort = medtour_env('DB_PORT');
+$dbPort = $dbPort !== null && $dbPort !== '' ? $dbPort : '3306';
 if (!ctype_digit($dbPort) || (int) $dbPort < 1 || (int) $dbPort > 65535) {
     medtour_config_fail(['DB_PORT (must be a number between 1 and 65535)']);
 }
