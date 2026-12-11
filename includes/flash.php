@@ -4,9 +4,8 @@
  * MedTour Services
  */
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+require_once __DIR__ . '/session.php';
+startSecureSession();
 
 /**
  * Sets a flash message.

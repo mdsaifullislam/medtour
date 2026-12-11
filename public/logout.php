@@ -12,9 +12,8 @@ require_once __DIR__ . '/../includes/flash.php';
 logoutUser();
 
 // Start clean new session just for the flash message
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+require_once __DIR__ . '/../includes/session.php';
+startSecureSession();
 setFlash('info', 'You have been securely signed out.');
 header('Location: ' . url('public/index.php'));
 exit();
