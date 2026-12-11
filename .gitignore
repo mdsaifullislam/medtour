@@ -1,0 +1,11 @@
+# Environment / secrets
+.env
+.env.*
+
+# Runtime logs (may contain user emails and login history)
+logs/*.log
+*.log
+
+# Local database dumps / backups
+*.sql.bak
+*.dump

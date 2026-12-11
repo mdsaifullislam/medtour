@@ -52,3 +52,13 @@
 
 # Prevent directory indexing
 Options -Indexes
+
+# Deny web access to non-public directories (DB dumps/scripts, logs,
+# config with credentials, and include-only PHP files). These are only
+# ever read server-side via include/require, never requested directly.
+RedirectMatch 403 (^|/)(database|logs|config|includes)(/|$)
+
+# Deny direct download of sensitive file types anywhere in the tree
+<FilesMatch "\.(sql|log|env|bak|ini)$">
+    Require all denied
+</FilesMatch>
