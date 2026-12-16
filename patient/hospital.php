@@ -20,6 +20,7 @@ $doctors   = $pdo->query("
     FROM doctors d
     JOIN users u ON d.user_id = u.id
     LEFT JOIN hospitals h ON d.hospital_id = h.id
+    WHERE u.role = 'doctor' AND u.status = 1
     ORDER BY u.name ASC
 ")->fetchAll();
 
@@ -79,10 +80,11 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
 
                 <div class="form-group">
-                    <label for="appointment_time" class="form-label">Preferred Time (Optional)</label>
+                    <label for="appointment_time" class="form-label">Preferred Time <span class="required">*</span></label>
                     <input type="time" id="appointment_time" name="appointment_time"
-                        class="form-control"
-                        value="<?php echo e(old('appointment_time', '10:00')); ?>">
+                        class="form-control <?php echo fieldError('appointment_time') ? 'is-invalid' : ''; ?>"
+                        value="<?php echo e(old('appointment_time', '10:00')); ?>" required>
+                    <?php if (fieldError('appointment_time')): ?><span class="form-error"><?php echo e(fieldError('appointment_time')); ?></span><?php endif; ?>
                     <span class="form-hint">Hospital visiting hours: 09:00 - 18:00</span>
                 </div>
             </div>

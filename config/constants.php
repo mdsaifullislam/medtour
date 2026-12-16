@@ -39,3 +39,10 @@ define('LOGS_PATH', ROOT_PATH . '/logs');
 
 // Session configuration
 define('SESSION_LIFETIME', 86400); // 24 hours
+
+// Appointment datetimes are stored naive, so "not in the past" checks
+// must run in the hospital's timezone, not whatever the server happens
+// to use. Confirm this matches the hospital's local time if the
+// deployment ever moves.
+define('APP_TIMEZONE', 'Asia/Dhaka');
+date_default_timezone_set(APP_TIMEZONE);

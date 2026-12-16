@@ -97,8 +97,18 @@ function renderFlashMessages(): string
  */
 function setFormFlash(array $input, array $errors = []): void
 {
-    // Never preserve passwords in session
-    unset($input['password'], $input['confirm_password'], $input['csrf_token']);
+    // Never preserve passwords or passport numbers in the session:
+    // form flash lives in server-side session storage beyond the
+    // request, which would undercut the passport masking. Forms fall
+    // back to the stored value (profile/visa) or ask for re-entry
+    // (registration).
+    unset($input['password'], $input['confirm_password'], $input['csrf_token'],
+          $input['passport_number'], $input['passport_no']);
+    foreach (array_keys($input) as $key) {
+        if (is_string($key) && stripos($key, 'passport') !== false) {
+            unset($input[$key]);
+        }
+    }
     $_SESSION['form_flash'] = [
         'data'   => $input,
         'errors' => $errors,

@@ -164,3 +164,23 @@ function isValidPassport(string $passport): bool
     $clean = trim($passport);
     return (bool)preg_match('/^[A-Z0-9]{5,20}$/i', $clean);
 }
+
+
+/**
+ * Strict Y-m-d date check (rejects 2026-02-31, free-text dates that
+ * strtotime would silently reinterpret, etc.).
+ */
+function isValidDateString(string $date): bool
+{
+    $dt = DateTimeImmutable::createFromFormat('!Y-m-d', trim($date));
+    return $dt !== false && $dt->format('Y-m-d') === trim($date);
+}
+
+/**
+ * Strict H:i (24h) time check, as submitted by <input type="time">.
+ */
+function isValidTimeString(string $time): bool
+{
+    $dt = DateTimeImmutable::createFromFormat('!H:i', trim($time));
+    return $dt !== false && $dt->format('H:i') === trim($time);
+}

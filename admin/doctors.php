@@ -23,11 +23,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($targetUserId && in_array($action, ['activate', 'deactivate'], true)) {
         $newStatus = ($action === 'activate') ? 1 : 0;
-        $stmt = $pdo->prepare("UPDATE users SET status = ? WHERE id = ? AND role = 'doctor'");
-        $stmt->execute([$newStatus, $targetUserId]);
+        // Conditional on the opposite current status, so a stale page
+        // cannot flip an account another admin already changed, and a
+        // no-op is reported instead of logged as a change.
+        $stmt = $pdo->prepare("UPDATE users SET status = ? WHERE id = ? AND role = 'doctor' AND status = ?");
+        $stmt->execute([$newStatus, $targetUserId, 1 - $newStatus]);
 
-        adminLog($user['id'], "Doctor User ID {$targetUserId} set to {$action}d");
-        setFlash('success', "Doctor account successfully " . ($action === 'activate' ? 'activated' : 'deactivated') . ".");
+        if ($stmt->rowCount() > 0) {
+            adminLog($user['id'], "Doctor User ID {$targetUserId} set to {$action}d");
+            setFlash('success', "Doctor account successfully " . ($action === 'activate' ? 'activated' : 'deactivated') . ".");
+        } else {
+            setFlash('error', "Doctor account was not changed (already " . ($action === 'activate' ? 'active' : 'inactive') . ", or not found).");
+        }
     }
     header('Location: ' . url('admin/doctors.php'));
     exit();

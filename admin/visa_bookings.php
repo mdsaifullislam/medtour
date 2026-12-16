@@ -20,7 +20,10 @@ $page         = max(1, (int)($_GET['page'] ?? 1));
 $perPage      = 10;
 
 $sql = "
-    SELECT vb.id, vb.reference_no, vb.visa_type, vb.country, vb.passport_number,
+    SELECT vb.id, vb.reference_no, vb.visa_type, vb.country,
+           CASE WHEN vb.passport_number IS NULL OR vb.passport_number = '' THEN '—'
+                WHEN LENGTH(vb.passport_number) <= 6 THEN '****'
+                ELSE CONCAT('******', RIGHT(vb.passport_number, 3)) END AS passport_masked,
            vb.application_date, vb.status, vb.created_at, vb.patient_id,
            u.name as patient_name, u.email as patient_email
     FROM visa_bookings vb
@@ -41,9 +44,8 @@ if ($searchTerm) {
         $params[] = (int)$searchTerm;
         $params[] = (int)$searchTerm;
     } else {
-        $sql .= " AND (vb.reference_no LIKE ? OR u.name LIKE ? OR vb.country LIKE ? OR vb.passport_number LIKE ? OR vb.visa_type LIKE ?)";
+        $sql .= " AND (vb.reference_no LIKE ? OR u.name LIKE ? OR vb.country LIKE ? OR vb.visa_type LIKE ?)";
         $like = "%$searchTerm%";
-        $params[] = $like;
         $params[] = $like;
         $params[] = $like;
         $params[] = $like;
@@ -83,7 +85,7 @@ require_once __DIR__ . '/../includes/header.php';
     <form method="GET" action="<?php echo url('admin/visa_bookings.php'); ?>" class="toolbar" style="margin-bottom: 0;">
         <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center;">
             <div>
-                <input type="text" name="q" placeholder="Search patient, passport, country, ref..."
+                <input type="text" name="q" placeholder="Search patient, country, ref..."
                     value="<?php echo e($searchTerm); ?>" class="form-control" style="width: 260px; padding: 0.5rem 0.75rem;">
             </div>
 
@@ -156,7 +158,7 @@ require_once __DIR__ . '/../includes/header.php';
                             </td>
                             <td><?php echo e($b['visa_type']); ?> Visa</td>
                             <td><strong><?php echo e($b['country']); ?></strong></td>
-                            <td><code><?php echo e($b['passport_number']); ?></code></td>
+                            <td><code><?php echo e($b['passport_masked'] ?? '—'); ?></code></td>
                             <td><?php echo formatDate($b['application_date']); ?></td>
                             <td><?php echo renderStatusBadge($b['status']); ?></td>
                             <td>
