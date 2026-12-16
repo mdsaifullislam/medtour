@@ -1,8 +1,8 @@
 # 🏥 MedTour Services — Medical Tourism Management System
 
-[![PHP Version](https://img.shields.io/badge/PHP-8.x-777BB4?style=for-the-badge&logo=php&logoColor=white)](https://www.php.net/)
+[![PHP Version](https://img.shields.io/badge/PHP-8.2%2B-777BB4?style=for-the-badge&logo=php&logoColor=white)](https://www.php.net/)
 [![Database](https://img.shields.io/badge/MySQL-MariaDB-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](https://www.mysql.com/)
-[![Frontend](https://img.shields.io/badge/Tailwind_CSS-3.x-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
+[![Frontend](https://img.shields.io/badge/Vanilla_CSS-1572B6?style=for-the-badge&logo=css3&logoColor=white)](assets/css/style.css)
 [![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
 
 MedTour Services is a comprehensive, multi-role web-based application designed to bridge the gap between world-class medical healthcare and international travel support. The system manages the complex lifecycle of medical tourism, combining patient registrations, specialist consultations, hospital bookings, accommodation reservations, transportation scheduling, and visa processing under a unified portal.
@@ -20,10 +20,10 @@ When patients travel abroad for medical treatment, they face logistical hurdles 
 
 ## 🛠️ Technology Stack
 
-- **Backend:** PHP 8.x (Session-based auth, prepared SQL statements)
+- **Backend:** PHP 8.2 or newer (session-based auth, prepared SQL statements). PHP 8.3+ is recommended — 8.2 security support ends in December 2026.
 - **Database:** MySQL / MariaDB (Relational structure with cascade triggers)
 - **Frontend:** HTML5, Modern Vanilla JavaScript, CSS3
-- **CSS Framework:** Tailwind CSS (CDN-based custom theme integration)
+- **CSS:** Hand-written vanilla CSS design system (`assets/css/style.css`); no CSS framework
 - **Typography:** Inter (via Google Fonts)
 - **Icons:** SVG icons & Emojis
 
@@ -55,6 +55,8 @@ When patients travel abroad for medical treatment, they face logistical hurdles 
 ## 📊 Database Schema (ER Diagram)
 
 The system is built on a highly normalized relational database model designed to guarantee data integrity through foreign keys and cascading operations.
+
+> **Note:** `treatments`, `bookings`, `payments`, and `reviews` exist in the schema (`database/mt_db.sql`) but no application code reads or writes them yet — they are planned tables, not live features. Live bookings use `appointments`, `hotel_bookings`, `transport_bookings`, and `visa_bookings`.
 
 ```mermaid
 erDiagram
@@ -124,9 +126,24 @@ erDiagram
         timestamp paid_at
         timestamp created_at
     }
+    HOTELS {
+        int id PK
+        varchar name
+        varchar location
+        int stars
+        text description
+        timestamp created_at
+    }
+    ADMIN_LOGS {
+        int id PK
+        int admin_id FK
+        text action
+        timestamp created_at
+    }
     HOTEL_BOOKINGS {
         int id PK
         int patient_id FK
+        int hotel_id FK
         varchar hotel_name
         date checkin_date
         date checkout_date
@@ -177,6 +194,8 @@ erDiagram
     DOCTORS ||--o{ REVIEWS : "receives"
     HOSPITALS ||--o{ TREATMENTS : "offers"
     HOSPITALS ||--o{ APPOINTMENTS : "hosts"
+    HOTELS ||--o{ HOTEL_BOOKINGS : "hosts"
+    USERS ||--o{ ADMIN_LOGS : "records"
     TREATMENTS ||--o{ BOOKINGS : "associated_with"
     BOOKINGS ||--o| PAYMENTS : "billed_by"
 ```
@@ -193,7 +212,7 @@ Key files and folders in this repository:
 ├── assets/                   # Static assets (CSS styles, optimized images)
 │   ├── css/style.css         # Custom modern Vanilla CSS design system
 │   └── images/               # High-resolution optimized illustrations & logo
-├── config/                   # System constants & database connection singletons
+├── config/                   # Env loader, system constants & database connection singleton
 ├── database/                 # Schema migrations & SQL dumps (mt_db.sql)
 ├── docs/                     # Architectural documentation & operational manuals
 ├── doctor/                   # Physician clinical appointment & consultation portals
@@ -206,7 +225,9 @@ Key files and folders in this repository:
 │   ├── help.php              # FAQs & support center
 │   ├── login.php             # Unified common login (Admin, Doctor, Patient)
 │   └── signup_*.php          # User registration flows
+├── .env.example              # Environment template (copy to .env; never commit .env)
 ├── .htaccess                 # Apache rewrite engine & legacy URL compatibility routing
+├── LICENSE                   # MIT license
 ├── index.php                 # Root application router
 └── README.md                 # Project documentation
 ```
@@ -218,7 +239,7 @@ Key files and folders in this repository:
 To run MedTour Services locally, follow these steps:
 
 ### Prerequisites
-Make sure you have a local web server environment installed:
+You need **PHP 8.2 or newer** (8.3+ recommended) with the `pdo_mysql` extension, plus MySQL/MariaDB. Make sure you have a local web server environment installed:
 - **Windows:** XAMPP or WAMP
 - **macOS:** MAMP
 - **Linux:** LAMP Stack (Apache, MySQL, PHP)
@@ -232,10 +253,33 @@ Clone this repository or download the source code and place it inside the docume
 2. Open your web browser and navigate to **phpMyAdmin** (`http://localhost/phpmyadmin`).
 3. Click on the **Databases** tab, enter `mt_db` in the Database name field, and click **Create**.
 4. Select the newly created `mt_db` database, click on the **Import** tab.
-5. Click **Choose File** and select the database file: `mt_db.sql` located inside the project root folder.
-6. Click **Import** (or **Go**) at the bottom to build the schema tables and insert initial rows.
+5. Click **Choose File** and select the database file: `database/mt_db.sql` inside this project.
+6. Click **Import** (or **Go**) at the bottom to build the schema tables. The dump contains schema only — no seed rows (see Step 4).
+7. Create a least-privilege database user for the app instead of connecting as MySQL `root` (adjust the password; use the same values in Step 3):
 
-### Step 3: Run the Application
+   ```sql
+   CREATE USER 'medtour_app'@'localhost' IDENTIFIED BY 'change-me-to-a-strong-password';
+   GRANT SELECT, INSERT, UPDATE, DELETE ON mt_db.* TO 'medtour_app'@'localhost';
+   ```
+
+### Step 3: Configure Environment Variables
+Database credentials are read from environment variables — they are not hardcoded. Copy the template and fill in your values:
+
+```bash
+cp .env.example .env
+```
+
+Set at least `DB_USER` and `DB_PASS` (plus `DB_HOST`/`DB_PORT`/`DB_NAME` if they differ from the defaults). For local development keep `APP_ENV=local`; an explicitly empty `DB_PASS=` is tolerated only outside production. In production set `APP_ENV=production` and provide a non-empty `DB_PASS` — the app refuses to start otherwise. Prefer setting real server/hosting-panel environment variables over a `.env` file; if you use a file, keep it out of the web root where possible (`MEDTOUR_ENV_FILE` can point to its path) and never commit it (`.env` is gitignored and denied by `.htaccess`).
+
+### Step 4: Add Reference Data (Hospitals & Hotels)
+A fresh import has nothing to book: there is no seed data for hospitals or hotels. After creating an admin account (sign-up page), add partner hospitals from the admin portal (**Admin → Hospitals**). Hotels have no admin screen yet, so insert them directly, e.g.:
+
+```sql
+INSERT INTO hotels (name, location, stars, description)
+VALUES ('Example Hotel', 'Example City', 4, 'Recovery stay near partner hospitals.');
+```
+
+### Step 5: Run the Application
 1. Open your web browser.
 2. Navigate to: `http://localhost/medtour/index.php`
 3. You should see the homepage running with statistics read dynamically from the database.
@@ -252,4 +296,4 @@ Clone this repository or download the source code and place it inside the docume
 
 ## 📄 License
 
-This project is licensed under the MIT License. Feel free to use and adapt this system for educational or real-world project scenarios.
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file. Feel free to use and adapt this system for educational or real-world project scenarios.

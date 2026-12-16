@@ -52,3 +52,10 @@
 
 # Prevent directory indexing
 Options -Indexes
+
+# Never serve environment files (they hold DB credentials). Prefer setting
+# real environment variables or pointing MEDTOUR_ENV_FILE outside the
+# web root; this is defence in depth for a project-root .env.
+<FilesMatch "^\.env">
+    Require all denied
+</FilesMatch>
