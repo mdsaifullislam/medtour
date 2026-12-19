@@ -10,9 +10,12 @@ require_once __DIR__ . '/../includes/helpers.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/csrf.php';
 require_once __DIR__ . '/../includes/flash.php';
+require_once __DIR__ . '/../includes/journey.php';
 
 requirePatient();
+$patientId = currentPatientId();
 $pdo = getDbConnection();
+$appointment = nextAppointment($pdo, $patientId);
 
 // Load partner hotels from database
 $hotels = $pdo->query("SELECT id, name, location, stars, description FROM hotels ORDER BY stars DESC, name ASC")->fetchAll();
@@ -25,6 +28,18 @@ require_once __DIR__ . '/../includes/header.php';
 ?>
 
 <div style="max-width: 720px; margin: 0 auto;">
+    <?php renderJourneyStepBanner('hotel', $appointment); ?>
+    <?php if (empty($hotels)): ?>
+        <div class="card">
+            <div class="empty-state">
+                <div class="empty-icon">🏨</div>
+                <h3 class="empty-title">No partner hotels listed yet</h3>
+                <p class="empty-text">Online hotel reservation is not open yet. Once your appointment is confirmed, our coordinator can arrange lodging near the hospital for you.</p>
+                <a href="<?php echo url('public/help.php'); ?>" class="btn btn-primary btn-sm">Contact Patient Desk</a>
+                <a href="<?php echo url('patient/dashboard.php'); ?>" class="btn btn-outline btn-sm">Back to Dashboard</a>
+            </div>
+        </div>
+    <?php else: ?>
     <div class="card" style="box-shadow: var(--shadow-md);">
         <div class="card-header">
             <div>
@@ -91,7 +106,7 @@ require_once __DIR__ . '/../includes/header.php';
 
             <div style="background: #f8fafc; border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 1rem; margin: 1.5rem 0;">
                 <p style="font-size: 0.85rem; color: #475569; line-height: 1.5;">
-                    🏨 <strong>Booking Status:</strong> New hotel reservations start in <strong>Pending</strong> status until verified with hotel front desk.
+                    🏨 <strong>Booking Status:</strong> New hotel reservations start in <strong>Pending</strong> status until verified with hotel front desk. Prefer a refundable rate until your visa is issued.
                 </p>
             </div>
 
@@ -101,6 +116,7 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         </form>
     </div>
+    <?php endif; ?>
 </div>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

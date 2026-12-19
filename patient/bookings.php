@@ -17,7 +17,17 @@ $pdo = getDbConnection();
 $serviceFilter = trim($_GET['service'] ?? 'all');
 $statusFilter  = trim($_GET['status'] ?? 'all');
 $searchTerm    = trim($_GET['q'] ?? '');
-$sort          = trim($_GET['sort'] ?? 'date_desc');
+$sort          = trim($_GET['sort'] ?? 'upcoming');
+// Only known filter values make sense; anything else falls back to defaults
+if (!in_array($serviceFilter, ['all', 'hospital', 'visa', 'hotel', 'transport'], true)) {
+    $serviceFilter = 'all';
+}
+if (!in_array($statusFilter, ['all', 'pending', 'approved', 'confirmed', 'completed', 'cancelled', 'rejected'], true)) {
+    $statusFilter = 'all';
+}
+if (!in_array($sort, ['upcoming', 'date_asc', 'date_desc', 'status'], true)) {
+    $sort = 'upcoming';
+}
 $page          = max(1, (int)($_GET['page'] ?? 1));
 $perPage       = 10;
 
@@ -158,11 +168,23 @@ usort($items, function ($a, $b) use ($sort) {
     if ($sort === 'date_asc') {
         return strtotime($a['item_date']) <=> strtotime($b['item_date']);
     }
+    if ($sort === 'date_desc') {
+        return strtotime($b['item_date']) <=> strtotime($a['item_date']);
+    }
     if ($sort === 'status') {
         return strcmp($a['status'], $b['status']);
     }
-    // Default: date_desc
-    return strtotime($b['item_date']) <=> strtotime($a['item_date']);
+    // Default 'upcoming': what happens next comes first — future bookings
+    // soonest-first, then past bookings most-recent-first.
+    $today = strtotime('today');
+    $aTs = strtotime($a['item_date']);
+    $bTs = strtotime($b['item_date']);
+    $aFuture = $aTs >= $today;
+    $bFuture = $bTs >= $today;
+    if ($aFuture !== $bFuture) {
+        return $aFuture ? -1 : 1;
+    }
+    return $aFuture ? ($aTs <=> $bTs) : ($bTs <=> $aTs);
 });
 
 $totalRecords = count($items);
@@ -173,7 +195,7 @@ $pagedItems   = array_slice($items, $offset, $perPage);
 
 $pageTitle = 'My Bookings & Reservations';
 $heroTitle = 'My Medical Travel Bookings';
-$heroSubtitle = 'Track appointments, hotel stays, private transfers, and visa documentation in one place.';
+$heroSubtitle = 'Track your journey in order — appointment, visa, hotel and transport — with what happens next first.';
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
@@ -191,9 +213,9 @@ require_once __DIR__ . '/../includes/header.php';
                 <select name="service" class="form-select" style="width: 160px; padding: 0.5rem 0.75rem;">
                     <option value="all" <?php echo $serviceFilter === 'all' ? 'selected' : ''; ?>>All Services</option>
                     <option value="hospital" <?php echo $serviceFilter === 'hospital' ? 'selected' : ''; ?>>🏥 Hospital Only</option>
+                    <option value="visa" <?php echo $serviceFilter === 'visa' ? 'selected' : ''; ?>>📄 Visa Only</option>
                     <option value="hotel" <?php echo $serviceFilter === 'hotel' ? 'selected' : ''; ?>>🏨 Hotels Only</option>
                     <option value="transport" <?php echo $serviceFilter === 'transport' ? 'selected' : ''; ?>>🚗 Transport Only</option>
-                    <option value="visa" <?php echo $serviceFilter === 'visa' ? 'selected' : ''; ?>>📄 Visa Only</option>
                 </select>
             </div>
 
@@ -210,14 +232,15 @@ require_once __DIR__ . '/../includes/header.php';
 
             <div>
                 <select name="sort" class="form-select" style="width: 160px; padding: 0.5rem 0.75rem;">
-                    <option value="date_desc" <?php echo $sort === 'date_desc' ? 'selected' : ''; ?>>Date (Newest)</option>
+                    <option value="upcoming" <?php echo $sort === 'upcoming' ? 'selected' : ''; ?>>Upcoming First</option>
                     <option value="date_asc" <?php echo $sort === 'date_asc' ? 'selected' : ''; ?>>Date (Oldest)</option>
+                    <option value="date_desc" <?php echo $sort === 'date_desc' ? 'selected' : ''; ?>>Date (Newest)</option>
                     <option value="status" <?php echo $sort === 'status' ? 'selected' : ''; ?>>Status</option>
                 </select>
             </div>
 
             <button type="submit" class="btn btn-primary btn-sm">Filter</button>
-            <?php if ($searchTerm || $serviceFilter !== 'all' || $statusFilter !== 'all' || $sort !== 'date_desc'): ?>
+            <?php if ($searchTerm || $serviceFilter !== 'all' || $statusFilter !== 'all' || $sort !== 'upcoming'): ?>
                 <a href="<?php echo url('patient/bookings.php'); ?>" class="btn btn-outline btn-sm">Reset</a>
             <?php endif; ?>
         </div>
@@ -236,10 +259,10 @@ require_once __DIR__ . '/../includes/header.php';
             <h3 class="empty-title">No bookings found</h3>
             <p class="empty-text">There are no records matching your selected filter criteria. You can create a new booking using the buttons below.</p>
             <div style="display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap;">
-                <a href="<?php echo url('patient/hospital.php'); ?>" class="btn btn-primary btn-sm">🏥 Book Hospital</a>
-                <a href="<?php echo url('patient/hotel.php'); ?>" class="btn btn-secondary btn-sm">🏨 Book Hotel</a>
-                <a href="<?php echo url('patient/transport.php'); ?>" class="btn btn-success btn-sm">🚗 Book Transport</a>
-                <a href="<?php echo url('patient/visa.php'); ?>" class="btn btn-outline btn-sm">📄 Apply Visa</a>
+                <a href="<?php echo url('patient/hospital.php'); ?>" class="btn btn-primary btn-sm">1. 🏥 Book Hospital</a>
+                <a href="<?php echo url('patient/visa.php'); ?>" class="btn btn-outline btn-sm">2. 📄 Apply Visa</a>
+                <a href="<?php echo url('patient/hotel.php'); ?>" class="btn btn-secondary btn-sm">3. 🏨 Book Hotel</a>
+                <a href="<?php echo url('patient/transport.php'); ?>" class="btn btn-success btn-sm">4. 🚗 Book Transport</a>
             </div>
         </div>
     <?php else: ?>

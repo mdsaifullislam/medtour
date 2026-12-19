@@ -8,6 +8,10 @@ require_once __DIR__ . '/../config/constants.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/helpers.php';
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/journey.php';
+
+$currentUser = currentUser();
+$userRole    = $currentUser['role'] ?? null;
 
 $pageTitle = 'World-Class Healthcare Abroad & Medical Travel Concierge';
 $metaDescription = 'MedTour Services provides accredited hospital appointments, recovery hotel stays, private transportation, and medical visa assistance worldwide.';
@@ -33,12 +37,18 @@ require_once __DIR__ . '/../includes/header.php';
             Connect directly with world-class accredited hospitals, board-certified surgeons, luxury recuperation hotels, private transfers, and dedicated visa specialists.
         </p>
         <div style="display: flex; flex-wrap: wrap; gap: 1rem; align-items: center;">
-            <?php if (!isLoggedIn()): ?>
+            <?php if (!$currentUser): ?>
                 <a href="<?php echo url('public/signup_user.php'); ?>" class="btn btn-primary btn-lg" style="background: #ffffff; color: #0284c7; box-shadow: 0 4px 14px rgba(0,0,0,0.15);">Get Started as Patient &rarr;</a>
                 <a href="<?php echo url('public/services.php'); ?>" class="btn btn-outline-white btn-lg">Explore Services</a>
-            <?php else: ?>
+            <?php elseif ($userRole === ROLE_PATIENT): ?>
                 <a href="<?php echo url('patient/hospital.php'); ?>" class="btn btn-primary btn-lg" style="background: #ffffff; color: #0284c7;">Book Hospital Appointment &rarr;</a>
                 <a href="<?php echo url('patient/dashboard.php'); ?>" class="btn btn-outline-white btn-lg">Go to Dashboard</a>
+            <?php elseif ($userRole === ROLE_DOCTOR): ?>
+                <a href="<?php echo url('doctor/appointments.php'); ?>" class="btn btn-primary btn-lg" style="background: #ffffff; color: #0284c7;">View My Appointments &rarr;</a>
+                <a href="<?php echo url('doctor/dashboard.php'); ?>" class="btn btn-outline-white btn-lg">Go to Dashboard</a>
+            <?php else: ?>
+                <a href="<?php echo url('admin/dashboard.php'); ?>" class="btn btn-primary btn-lg" style="background: #ffffff; color: #0284c7;">Go to Admin Dashboard &rarr;</a>
+                <a href="<?php echo url('public/services.php'); ?>" class="btn btn-outline-white btn-lg">Explore Services</a>
             <?php endif; ?>
         </div>
     </div>
@@ -49,23 +59,23 @@ require_once __DIR__ . '/../includes/header.php';
     <div class="stats-grid">
         <div class="stat-card">
             <div class="stat-icon">🏥</div>
-            <div class="stat-value"><?php echo number_format(max(10, $hospitalsCount)); ?>+</div>
+            <div class="stat-value"><?php echo number_format($hospitalsCount); ?></div>
             <div class="stat-label">Partner Hospitals</div>
         </div>
         <div class="stat-card">
             <div class="stat-icon">👨‍⚕️</div>
-            <div class="stat-value"><?php echo number_format(max(15, $doctorsCount)); ?>+</div>
+            <div class="stat-value"><?php echo number_format($doctorsCount); ?></div>
             <div class="stat-label">Specialist Doctors</div>
         </div>
         <div class="stat-card">
             <div class="stat-icon">🏨</div>
-            <div class="stat-value"><?php echo number_format(max(8, $hotelsCount)); ?>+</div>
-            <div class="stat-label">Partner Luxury Hotels</div>
+            <div class="stat-value"><?php echo number_format($hotelsCount); ?></div>
+            <div class="stat-label">Partner Hotels</div>
         </div>
         <div class="stat-card">
             <div class="stat-icon">🌍</div>
-            <div class="stat-value"><?php echo number_format(max(500, $patientsCount + 350)); ?>+</div>
-            <div class="stat-label">Patients Assisted</div>
+            <div class="stat-value"><?php echo number_format($patientsCount); ?></div>
+            <div class="stat-label">Registered Patients</div>
         </div>
     </div>
 </section>
@@ -83,49 +93,49 @@ require_once __DIR__ . '/../includes/header.php';
         <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
             <div>
                 <div style="width: 3.5rem; height: 3.5rem; background: #fee2e2; border-radius: var(--radius-xl); display: flex; align-items: center; justify-content: center; font-size: 1.75rem; margin-bottom: 1.25rem;">🏥</div>
-                <h3 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 0.5rem;">Hospital Appointments</h3>
+                <h3 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 0.5rem;">1. Hospital Appointments</h3>
                 <p style="color: var(--text-muted); font-size: 0.875rem; line-height: 1.6; margin-bottom: 1.25rem;">
                     Schedule consultations and surgeries with world-class accredited partner hospitals and specialized medical surgeons.
                 </p>
             </div>
-            <a href="<?php echo url(isLoggedIn() ? 'patient/hospital.php' : 'public/login.php'); ?>" class="btn btn-outline btn-sm">Schedule Appointment &rarr;</a>
-        </div>
-
-        <!-- Hotel -->
-        <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
-            <div>
-                <div style="width: 3.5rem; height: 3.5rem; background: #e0f2fe; border-radius: var(--radius-xl); display: flex; align-items: center; justify-content: center; font-size: 1.75rem; margin-bottom: 1.25rem;">🏨</div>
-                <h3 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 0.5rem;">Hotel Bookings</h3>
-                <p style="color: var(--text-muted); font-size: 0.875rem; line-height: 1.6; margin-bottom: 1.25rem;">
-                    Reserve restful, accessible recovery accommodations located in close proximity to medical facilities.
-                </p>
-            </div>
-            <a href="<?php echo url(isLoggedIn() ? 'patient/hotel.php' : 'public/login.php'); ?>" class="btn btn-outline btn-sm">Reserve Lodging &rarr;</a>
-        </div>
-
-        <!-- Transport -->
-        <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
-            <div>
-                <div style="width: 3.5rem; height: 3.5rem; background: #dcfce7; border-radius: var(--radius-xl); display: flex; align-items: center; justify-content: center; font-size: 1.75rem; margin-bottom: 1.25rem;">🚗</div>
-                <h3 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 0.5rem;">Medical Transfers</h3>
-                <p style="color: var(--text-muted); font-size: 0.875rem; line-height: 1.6; margin-bottom: 1.25rem;">
-                    Airport meet-and-greet, scheduled hospital transfers, and specialized medical ambulances on demand.
-                </p>
-            </div>
-            <a href="<?php echo url(isLoggedIn() ? 'patient/transport.php' : 'public/login.php'); ?>" class="btn btn-outline btn-sm">Book Transfer &rarr;</a>
+            <a href="<?php echo serviceBookingUrl('hospital'); ?>" class="btn btn-outline btn-sm">Schedule Appointment &rarr;</a>
         </div>
 
         <!-- Visa -->
         <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
             <div>
                 <div style="width: 3.5rem; height: 3.5rem; background: #ede9fe; border-radius: var(--radius-xl); display: flex; align-items: center; justify-content: center; font-size: 1.75rem; margin-bottom: 1.25rem;">📄</div>
-                <h3 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 0.5rem;">Visa Assistance</h3>
+                <h3 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 0.5rem;">2. Visa Assistance</h3>
                 <p style="color: var(--text-muted); font-size: 0.875rem; line-height: 1.6; margin-bottom: 1.25rem;">
                     Expedited medical travel visas, official invitation letters, and consular document facilitation.
                 </p>
             </div>
-            <a href="<?php echo url(isLoggedIn() ? 'patient/visa.php' : 'public/login.php'); ?>" class="btn btn-outline btn-sm">Apply for Visa &rarr;</a>
+            <a href="<?php echo serviceBookingUrl('visa'); ?>" class="btn btn-outline btn-sm">Apply for Visa &rarr;</a>
         </div>
+        <!-- Hotel -->
+        <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
+            <div>
+                <div style="width: 3.5rem; height: 3.5rem; background: #e0f2fe; border-radius: var(--radius-xl); display: flex; align-items: center; justify-content: center; font-size: 1.75rem; margin-bottom: 1.25rem;">🏨</div>
+                <h3 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 0.5rem;">3. Hotel Bookings</h3>
+                <p style="color: var(--text-muted); font-size: 0.875rem; line-height: 1.6; margin-bottom: 1.25rem;">
+                    Reserve restful, accessible recovery accommodations located in close proximity to medical facilities.
+                </p>
+            </div>
+            <a href="<?php echo serviceBookingUrl('hotel'); ?>" class="btn btn-outline btn-sm">Reserve Lodging &rarr;</a>
+        </div>
+
+        <!-- Transport -->
+        <div class="card" style="display: flex; flex-direction: column; justify-content: space-between;">
+            <div>
+                <div style="width: 3.5rem; height: 3.5rem; background: #dcfce7; border-radius: var(--radius-xl); display: flex; align-items: center; justify-content: center; font-size: 1.75rem; margin-bottom: 1.25rem;">🚗</div>
+                <h3 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 0.5rem;">4. Medical Transfers</h3>
+                <p style="color: var(--text-muted); font-size: 0.875rem; line-height: 1.6; margin-bottom: 1.25rem;">
+                    Airport meet-and-greet, scheduled hospital transfers, and specialized medical ambulances on demand.
+                </p>
+            </div>
+            <a href="<?php echo serviceBookingUrl('transport'); ?>" class="btn btn-outline btn-sm">Book Transfer &rarr;</a>
+        </div>
+
     </div>
 </section>
 
@@ -133,29 +143,29 @@ require_once __DIR__ . '/../includes/header.php';
 <section style="background: #ffffff; border: 1px solid var(--border-color); border-radius: var(--radius-2xl); padding: 3rem 2rem; margin-bottom: 4rem;">
     <div style="text-align: center; max-width: 600px; margin: 0 auto 2.5rem auto;">
         <h2 style="font-size: 1.875rem; font-weight: 800; color: #0f172a; margin-bottom: 0.5rem;">How MedTour Works</h2>
-        <p style="color: var(--text-muted); font-size: 0.95rem;">Four simple steps to your tailored healthcare journey abroad.</p>
+        <p style="color: var(--text-muted); font-size: 0.95rem;">Four steps, in the order a medical trip actually happens — each one builds on the confirmed step before it.</p>
     </div>
 
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.5rem; text-align: center;">
         <div>
             <div style="width: 3rem; height: 3rem; background: var(--primary-light); color: var(--primary-dark); border-radius: var(--radius-full); font-weight: 800; font-size: 1.25rem; display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem auto;">1</div>
-            <h4 style="font-weight: 700; margin-bottom: 0.5rem;">Create an Account</h4>
-            <p style="color: var(--text-muted); font-size: 0.85rem; line-height: 1.5;">Register your patient profile with contact and travel verification details.</p>
+            <h4 style="font-weight: 700; margin-bottom: 0.5rem;">Book the Hospital Appointment</h4>
+            <p style="color: var(--text-muted); font-size: 0.85rem; line-height: 1.5;">Create your patient account, then agree the treatment, doctor and date. Everything else is planned around the confirmed date.</p>
         </div>
         <div>
             <div style="width: 3rem; height: 3rem; background: var(--primary-light); color: var(--primary-dark); border-radius: var(--radius-full); font-weight: 800; font-size: 1.25rem; display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem auto;">2</div>
-            <h4 style="font-weight: 700; margin-bottom: 0.5rem;">Select Specialist</h4>
-            <p style="color: var(--text-muted); font-size: 0.85rem; line-height: 1.5;">Choose from vetted hospitals and leading medical doctors in Egypt and abroad.</p>
+            <h4 style="font-weight: 700; margin-bottom: 0.5rem;">Apply for the Medical Visa</h4>
+            <p style="color: var(--text-muted); font-size: 0.85rem; line-height: 1.5;">With the appointment confirmed, the hospital invitation letter supports your visa application.</p>
         </div>
         <div>
             <div style="width: 3rem; height: 3rem; background: var(--primary-light); color: var(--primary-dark); border-radius: var(--radius-full); font-weight: 800; font-size: 1.25rem; display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem auto;">3</div>
-            <h4 style="font-weight: 700; margin-bottom: 0.5rem;">Arrange Stay & Travel</h4>
-            <p style="color: var(--text-muted); font-size: 0.85rem; line-height: 1.5;">Bundle partner hotel reservations, private transfers, and visa documentation.</p>
+            <h4 style="font-weight: 700; margin-bottom: 0.5rem;">Reserve Your Recovery Hotel</h4>
+            <p style="color: var(--text-muted); font-size: 0.85rem; line-height: 1.5;">Book lodging near the hospital covering your appointment, with time either side for arrival and recovery.</p>
         </div>
         <div>
             <div style="width: 3rem; height: 3rem; background: var(--primary-light); color: var(--primary-dark); border-radius: var(--radius-full); font-weight: 800; font-size: 1.25rem; display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem auto;">4</div>
-            <h4 style="font-weight: 700; margin-bottom: 0.5rem;">24/7 Care Coordination</h4>
-            <p style="color: var(--text-muted); font-size: 0.85rem; line-height: 1.5;">Track all references live from your unified dashboard throughout your recovery.</p>
+            <h4 style="font-weight: 700; margin-bottom: 0.5rem;">Arrange Transport &amp; Travel</h4>
+            <p style="color: var(--text-muted); font-size: 0.85rem; line-height: 1.5;">Schedule airport pickup and hospital transfers last, then track every reference from your dashboard.</p>
         </div>
     </div>
 </section>

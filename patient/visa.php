@@ -10,6 +10,7 @@ require_once __DIR__ . '/../includes/helpers.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/csrf.php';
 require_once __DIR__ . '/../includes/flash.php';
+require_once __DIR__ . '/../includes/journey.php';
 
 requirePatient();
 $patientId = currentPatientId();
@@ -22,6 +23,8 @@ $pat = $stmt->fetch();
 $existingPassport = $pat['passport_no'] ?? '';
 $patientCountry   = $pat['country'] ?? '';
 
+$appointment = nextAppointment($pdo, $patientId);
+
 $popularCountries = ['Egypt', 'Thailand', 'Turkey', 'India', 'Germany', 'Malaysia', 'South Korea', 'UAE', 'Singapore', 'Jordan'];
 
 $pageTitle = 'Medical Visa Assistance';
@@ -32,6 +35,7 @@ require_once __DIR__ . '/../includes/header.php';
 ?>
 
 <div style="max-width: 720px; margin: 0 auto;">
+    <?php renderJourneyStepBanner('visa', $appointment); ?>
     <div class="card" style="box-shadow: var(--shadow-md);">
         <div class="card-header">
             <div>
@@ -95,7 +99,7 @@ require_once __DIR__ . '/../includes/header.php';
 
             <div style="background: #f8fafc; border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 1rem; margin: 1.5rem 0;">
                 <p style="font-size: 0.85rem; color: #475569; line-height: 1.5;">
-                    📄 <strong>Processing Information:</strong> Medical visas start in <strong>Pending</strong> status. An official consular letter of medical necessity will be drafted once your appointment is linked.
+                    📄 <strong>Processing Information:</strong> Medical visas start in <strong>Pending</strong> status. An official consular letter of medical necessity is drafted from your confirmed hospital appointment, so apply after step 1 is confirmed. Intended travel should be before the appointment date.
                 </p>
             </div>
 

@@ -31,7 +31,7 @@ require_once __DIR__ . '/../includes/header.php';
         <div style="margin-bottom: 1.5rem; padding-bottom: 1.5rem; border-bottom: 1px solid var(--border-color);">
             <h3 style="font-size: 1.05rem; font-weight: 700; color: var(--primary); margin-bottom: 0.35rem;">How does MedTour coordinate my journey?</h3>
             <p style="color: var(--text-muted); font-size: 0.9rem; line-height: 1.6;">
-                We connect you directly with vetted doctors and partner hospitals. Simultaneously, our platform handles your local hotel accommodations, sanitized private transfers, and visa documentation so you can focus entirely on treatment and recovery.
+                In the order your trip needs them: first we confirm your hospital appointment, then your medical visa (supported by the hospital invitation letter), then your recovery hotel, and finally your airport and hospital transfers. Booking in this order means travel is never arranged around a date that is not confirmed yet.
             </p>
         </div>
 

@@ -5,12 +5,15 @@
  */
 
 require_once __DIR__ . '/../config/constants.php';
+require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/helpers.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/csrf.php';
 require_once __DIR__ . '/../includes/flash.php';
+require_once __DIR__ . '/../includes/journey.php';
 
 requirePatient();
+$appointment = nextAppointment(getDbConnection(), currentPatientId());
 
 $pageTitle = 'Book Medical Transport';
 $heroTitle = 'Safe & Sanitized Medical Transfers';
@@ -20,6 +23,7 @@ require_once __DIR__ . '/../includes/header.php';
 ?>
 
 <div style="max-width: 720px; margin: 0 auto;">
+    <?php renderJourneyStepBanner('transport', $appointment); ?>
     <div class="card" style="box-shadow: var(--shadow-md);">
         <div class="card-header">
             <div>

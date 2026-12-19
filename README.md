@@ -32,12 +32,12 @@ When patients travel abroad for medical treatment, they face logistical hurdles 
 ## 🔑 Key Features by User Role
 
 ### 1. 🙋‍♂️ Patient Portal
-- **Dashboard:** At-a-glance booking metrics for appointments, transport, visas, and hotels.
-- **Service Bookings:**
-  - **Hospital Booking:** Schedule clinical consultations with specialist doctors.
-  - **Hotel Booking:** Find and reserve accommodation close to partner hospitals.
-  - **Transportation:** Book airport pickups, private cabs, or medical transport.
-  - **Visa Assistance:** Request processing support for medical entry visas.
+- **Dashboard:** Journey guide showing the next step to take, plus booking metrics for appointments, visas, hotels, and transport.
+- **Service Bookings (in journey order):**
+  1. **Hospital Booking:** Schedule clinical consultations with specialist doctors — treatment and date are agreed first.
+  2. **Visa Assistance:** Request processing support for medical entry visas, supported by the hospital invitation letter.
+  3. **Hotel Booking:** Find and reserve accommodation close to partner hospitals, around the confirmed dates.
+  4. **Transportation:** Book airport pickups, private cabs, or medical transport once arrival details are known.
 - **Booking Overview:** Access, review, and track status (`pending`, `confirmed`, `completed`, `cancelled`) for all active bookings.
 
 ### 2. 👨‍⚕️ Doctor Portal
@@ -245,7 +245,7 @@ Clone this repository or download the source code and place it inside the docume
 ## 💡 Quick Test Guide
 
 1. **Sign Up & Sign In:** Use the header "Login" link (`login.php`) to sign into any account (Patient, Doctor, or Admin). The system automatically routes you to the appropriate dashboard.
-2. **Bookings Flow:** Once logged in as a patient, select any service (e.g. transport) and fill in the booking details.
+2. **Bookings Flow:** Once logged in as a patient, follow the journey on the dashboard: book the hospital appointment first, then visa, hotel and transport in that order.
 3. **Approval Flow:** Log in as an Administrator (`login.php`) to see the newly submitted booking, update its status, or delete records.
 
 ---
