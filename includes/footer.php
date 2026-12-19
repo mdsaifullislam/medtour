@@ -30,9 +30,9 @@ clearFormFlash();
                 <h4 class="footer-heading">Services</h4>
                 <ul class="footer-links">
                     <li><a href="<?php echo url('public/services.php'); ?>#hospitals">Hospital Appointments</a></li>
+                    <li><a href="<?php echo url('public/services.php'); ?>#visa">Visa Documentation</a></li>
                     <li><a href="<?php echo url('public/services.php'); ?>#hotels">Hotel Reservations</a></li>
                     <li><a href="<?php echo url('public/services.php'); ?>#transport">Medical Transfers</a></li>
-                    <li><a href="<?php echo url('public/services.php'); ?>#visa">Visa Documentation</a></li>
                 </ul>
             </div>
 

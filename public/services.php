@@ -8,11 +8,12 @@ require_once __DIR__ . '/../config/constants.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/helpers.php';
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/journey.php';
 
 $pageTitle = 'Our Medical Tourism Services';
-$metaDescription = 'Explore complete medical travel packages: hospital scheduling, recovery hotels, medical transportation, and visa processing.';
+$metaDescription = 'Explore complete medical travel packages in journey order: hospital scheduling, medical visa, recovery hotels, and medical transportation.';
 $heroTitle = 'Comprehensive Medical Tourism Care';
-$heroSubtitle = 'Every service planned, vetted, and coordinated seamlessly for your international treatment journey.';
+$heroSubtitle = 'Four services in the order your trip needs them: appointment first, then visa, hotel and transport.';
 
 $pdo = getDbConnection();
 $hospitals = $pdo->query("SELECT * FROM hospitals ORDER BY name ASC")->fetchAll();
@@ -29,11 +30,18 @@ require_once __DIR__ . '/../includes/header.php';
             <h2 style="font-size: 1.875rem; font-weight: 800; color: #0f172a; margin-top: 0.5rem;">1. Hospital Appointments & Surgeries</h2>
             <p style="color: var(--text-muted); font-size: 0.95rem;">Accredited partner facilities featuring modern diagnostic equipment, intensive care units, and international patient wings.</p>
         </div>
-        <a href="<?php echo url(isLoggedIn() ? 'patient/hospital.php' : 'public/login.php'); ?>" class="btn btn-primary">
+        <a href="<?php echo serviceBookingUrl('hospital'); ?>" class="btn btn-primary">
             Schedule Appointment &rarr;
         </a>
     </div>
 
+    <?php if (empty($hospitals)): ?>
+        <div class="empty-state">
+            <div class="empty-icon">🏥</div>
+            <h3 class="empty-title">Partner hospitals are being onboarded</h3>
+            <p class="empty-text">No hospitals are listed yet. Please check back soon, or contact our patient desk for help arranging treatment.</p>
+        </div>
+    <?php else: ?>
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.25rem;">
         <?php foreach ($hospitals as $h): ?>
             <div class="card" style="padding: 1.25rem;">
@@ -48,6 +56,33 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         <?php endforeach; ?>
     </div>
+    <?php endif; ?>
+</section>
+
+<!-- Section: Visa Assistance -->
+<section id="visa" style="margin-bottom: 4rem;">
+    <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
+        <div>
+            <span class="badge badge-warning">Immigration Desk</span>
+            <h2 style="font-size: 1.875rem; font-weight: 800; color: #0f172a; margin-top: 0.5rem;">2. Visa & Consular Documentation</h2>
+            <p style="color: var(--text-muted); font-size: 0.95rem;">Liaison with national consulates, hospital invitation documentation, and expedited entry visas.</p>
+        </div>
+        <a href="<?php echo serviceBookingUrl('visa'); ?>" class="btn btn-primary">
+            Apply for Visa &rarr;
+        </a>
+    </div>
+
+    <div class="card" style="padding: 2rem;">
+        <h3 style="font-size: 1.15rem; font-weight: 700; margin-bottom: 1rem;">Required Documentation Checklist</h3>
+        <ul style="list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; color: var(--text-muted); font-size: 0.875rem;">
+            <li>✓ Valid passport (at least 6 months validity)</li>
+            <li>✓ Official invitation letter issued by partner hospital</li>
+            <li>✓ Preliminary medical diagnostic records / scans</li>
+            <li>✓ Proof of accommodation reservation</li>
+            <li>✓ Round-trip or onward travel confirmation</li>
+            <li>✓ Verified personal identification photos</li>
+        </ul>
+    </div>
 </section>
 
 <!-- Section: Hotel Lodging -->
@@ -55,14 +90,21 @@ require_once __DIR__ . '/../includes/header.php';
     <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
         <div>
             <span class="badge badge-info">Comfort & Recovery</span>
-            <h2 style="font-size: 1.875rem; font-weight: 800; color: #0f172a; margin-top: 0.5rem;">2. Partner Hotel Accommodations</h2>
+            <h2 style="font-size: 1.875rem; font-weight: 800; color: #0f172a; margin-top: 0.5rem;">3. Partner Hotel Accommodations</h2>
             <p style="color: var(--text-muted); font-size: 0.95rem;">Hand-picked recuperation hotels with room-service dietary options, elevator accessibility, and quiet settings near clinics.</p>
         </div>
-        <a href="<?php echo url(isLoggedIn() ? 'patient/hotel.php' : 'public/login.php'); ?>" class="btn btn-primary">
+        <a href="<?php echo serviceBookingUrl('hotel'); ?>" class="btn btn-primary">
             Reserve Lodging &rarr;
         </a>
     </div>
 
+    <?php if (empty($hotels)): ?>
+        <div class="empty-state">
+            <div class="empty-icon">🏨</div>
+            <h3 class="empty-title">Partner hotels are being onboarded</h3>
+            <p class="empty-text">No hotels are listed yet. Your coordinator can still arrange lodging near your hospital once your appointment is confirmed.</p>
+        </div>
+    <?php else: ?>
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.25rem;">
         <?php foreach ($hotels as $hotel): ?>
             <div class="card" style="padding: 1.25rem;">
@@ -77,6 +119,7 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         <?php endforeach; ?>
     </div>
+    <?php endif; ?>
 </section>
 
 <!-- Section: Medical Transport -->
@@ -84,10 +127,10 @@ require_once __DIR__ . '/../includes/header.php';
     <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
         <div>
             <span class="badge badge-success">Safe Transit</span>
-            <h2 style="font-size: 1.875rem; font-weight: 800; color: #0f172a; margin-top: 0.5rem;">3. Medical Transfers & Logistics</h2>
+            <h2 style="font-size: 1.875rem; font-weight: 800; color: #0f172a; margin-top: 0.5rem;">4. Medical Transfers & Logistics</h2>
             <p style="color: var(--text-muted); font-size: 0.95rem;">Punctual, climate-controlled, and sanitized transit options for patient ease and caregiver convenience.</p>
         </div>
-        <a href="<?php echo url(isLoggedIn() ? 'patient/transport.php' : 'public/login.php'); ?>" class="btn btn-primary">
+        <a href="<?php echo serviceBookingUrl('transport'); ?>" class="btn btn-primary">
             Book Transport &rarr;
         </a>
     </div>
@@ -113,32 +156,6 @@ require_once __DIR__ . '/../includes/header.php';
             <h4 style="font-weight: 700; margin-bottom: 0.25rem;">Ambulance</h4>
             <p style="color: var(--text-muted); font-size: 0.8rem;">Stretcher and paramedic-supported emergency transfer.</p>
         </div>
-    </div>
-</section>
-
-<!-- Section: Visa Assistance -->
-<section id="visa" style="margin-bottom: 4rem;">
-    <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
-        <div>
-            <span class="badge badge-warning">Immigration Desk</span>
-            <h2 style="font-size: 1.875rem; font-weight: 800; color: #0f172a; margin-top: 0.5rem;">4. Visa & Consular Documentation</h2>
-            <p style="color: var(--text-muted); font-size: 0.95rem;">Liaison with national consulates, hospital invitation documentation, and expedited entry visas.</p>
-        </div>
-        <a href="<?php echo url(isLoggedIn() ? 'patient/visa.php' : 'public/login.php'); ?>" class="btn btn-primary">
-            Apply for Visa &rarr;
-        </a>
-    </div>
-
-    <div class="card" style="padding: 2rem;">
-        <h3 style="font-size: 1.15rem; font-weight: 700; margin-bottom: 1rem;">Required Documentation Checklist</h3>
-        <ul style="list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; color: var(--text-muted); font-size: 0.875rem;">
-            <li>✓ Valid passport (at least 6 months validity)</li>
-            <li>✓ Official invitation letter issued by partner hospital</li>
-            <li>✓ Preliminary medical diagnostic records / scans</li>
-            <li>✓ Proof of accommodation reservation</li>
-            <li>✓ Round-trip or onward travel confirmation</li>
-            <li>✓ Verified personal identification photos</li>
-        </ul>
     </div>
 </section>
 

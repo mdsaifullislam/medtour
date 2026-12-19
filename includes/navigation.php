@@ -33,9 +33,9 @@ $currentScript = basename($_SERVER['SCRIPT_NAME'] ?? '');
                 <li><a href="<?php echo url('patient/dashboard.php'); ?>" class="nav-link <?php echo $currentScript === 'dashboard.php' ? 'active' : ''; ?>">Dashboard</a></li>
                 <li><a href="<?php echo url('patient/bookings.php'); ?>" class="nav-link <?php echo $currentScript === 'bookings.php' ? 'active' : ''; ?>">My Bookings</a></li>
                 <li><a href="<?php echo url('patient/hospital.php'); ?>" class="nav-link <?php echo $currentScript === 'hospital.php' ? 'active' : ''; ?>">Hospitals</a></li>
+                <li><a href="<?php echo url('patient/visa.php'); ?>" class="nav-link <?php echo $currentScript === 'visa.php' ? 'active' : ''; ?>">Visa</a></li>
                 <li><a href="<?php echo url('patient/hotel.php'); ?>" class="nav-link <?php echo $currentScript === 'hotel.php' ? 'active' : ''; ?>">Hotels</a></li>
                 <li><a href="<?php echo url('patient/transport.php'); ?>" class="nav-link <?php echo $currentScript === 'transport.php' ? 'active' : ''; ?>">Transport</a></li>
-                <li><a href="<?php echo url('patient/visa.php'); ?>" class="nav-link <?php echo $currentScript === 'visa.php' ? 'active' : ''; ?>">Visa</a></li>
                 <li><a href="<?php echo url('patient/profile.php'); ?>" class="nav-link <?php echo $currentScript === 'profile.php' ? 'active' : ''; ?>">Profile</a></li>
             <?php elseif ($role === ROLE_DOCTOR): ?>
                 <!-- Doctor Navigation -->
@@ -46,9 +46,9 @@ $currentScript = basename($_SERVER['SCRIPT_NAME'] ?? '');
                 <!-- Administrator Navigation -->
                 <li><a href="<?php echo url('admin/dashboard.php'); ?>" class="nav-link <?php echo $currentScript === 'dashboard.php' ? 'active' : ''; ?>">Dashboard</a></li>
                 <li><a href="<?php echo url('admin/hospital_bookings.php'); ?>" class="nav-link <?php echo $currentScript === 'hospital_bookings.php' ? 'active' : ''; ?>">Hospital Bookings</a></li>
+                <li><a href="<?php echo url('admin/visa_bookings.php'); ?>" class="nav-link <?php echo $currentScript === 'visa_bookings.php' ? 'active' : ''; ?>">Visa</a></li>
                 <li><a href="<?php echo url('admin/hotel_bookings.php'); ?>" class="nav-link <?php echo $currentScript === 'hotel_bookings.php' ? 'active' : ''; ?>">Hotels</a></li>
                 <li><a href="<?php echo url('admin/transport_bookings.php'); ?>" class="nav-link <?php echo $currentScript === 'transport_bookings.php' ? 'active' : ''; ?>">Transport</a></li>
-                <li><a href="<?php echo url('admin/visa_bookings.php'); ?>" class="nav-link <?php echo $currentScript === 'visa_bookings.php' ? 'active' : ''; ?>">Visa</a></li>
                 <li><a href="<?php echo url('admin/patients.php'); ?>" class="nav-link <?php echo $currentScript === 'patients.php' ? 'active' : ''; ?>">Patients</a></li>
                 <li><a href="<?php echo url('admin/doctors.php'); ?>" class="nav-link <?php echo $currentScript === 'doctors.php' ? 'active' : ''; ?>">Doctors</a></li>
                 <li><a href="<?php echo url('admin/hospitals.php'); ?>" class="nav-link <?php echo $currentScript === 'hospitals.php' ? 'active' : ''; ?>">Hospitals</a></li>
